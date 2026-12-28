@@ -1,4 +1,4 @@
-import { isDate } from '../dates.js';
+import { isDate, today } from '../dates.js';
 import { isMoney, isPercent, isQuantity, worth } from '../money.js';
 
 // Something the office does not allow. The message is written for the person at the screen.
@@ -11,8 +11,14 @@ export const stop = (message) => {
 export const clean = (text, longest = 120) =>
   String(text ?? '')
     .trim()
-    .slice(0, longest);
+    .slice(0, longest)
+    .trim();
 export const mustDate = (date, name = 'date') => (isDate(date) ? date : stop(`Check the ${name}.`));
+// A paper that moves money cannot be from tomorrow, or today's list and the statement would differ.
+// When a backup is checked, "now" is the day the record was made.
+export function mustPast(book, date, name) {
+  return mustDate(date, name) > (book.now ?? today()) ? stop('This date is in the future.') : date;
+}
 export const mustClient = (book, id) => book.clients[id] ?? stop('Choose the client first.');
 
 export function mustPercent(percent, name) {
@@ -38,7 +44,7 @@ function cleanLine(line) {
     id: line.id,
     text,
     // Every line must fit on one page, so a description has a limit.
-    detail: clean(line.detail, 900).split('\n').slice(0, 14).join('\n'),
+    detail: clean(line.detail, 900).split('\n').slice(0, 14).join('\n').trim(),
     qty: line.qty,
     unit: clean(line.unit, 16),
     price: line.price,
@@ -48,7 +54,7 @@ function cleanLine(line) {
   };
 }
 
-// Empty rows are normal while someone writes. They are left out when the paper is sent.
+// Empty rows are normal while someone writes. They are left out of the finished paper.
 export function cleanSections(sections, { mayBeEmpty } = {}) {
   const kept = sections
     .map(({ id, title, lines }) => ({

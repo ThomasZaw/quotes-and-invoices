@@ -59,6 +59,14 @@ export function smallOffice(settings = {}) {
   const sell = (price, more = {}) =>
     run(rules.invoice, draft('invoice', { sections: [section(line(price))], ...more }));
   const pay = (amount, shares = [], more = {}) =>
-    run(rules.pay, { client: 'a', amount, date: DAY, way: 'cash', shares, ...more });
+    run(rules.pay, {
+      client: 'a',
+      amount,
+      date: DAY,
+      way: 'cash',
+      shares,
+      keepRest: true,
+      ...more,
+    });
   return { book, records, run, draft, agree, bill, sell, pay };
 }

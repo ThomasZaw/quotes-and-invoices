@@ -1,9 +1,8 @@
-import { today } from '../dates.js';
 import { entries } from '../ledger.js';
-import { isMoney, sum } from '../money.js';
+import { format, isMoney, sum } from '../money.js';
 import { nextNumber } from '../numbers.js';
 import { creditOf, openInvoices, openOf } from '../state.js';
-import { clean, mustClient, mustDate, stop } from './check.js';
+import { clean, mustClient, mustPast, stop } from './check.js';
 import { headOf } from './head.js';
 
 export const WAYS = {
@@ -16,9 +15,6 @@ export const WAYS = {
 export const TONES = ['friendly', 'firm', 'final'];
 
 const mustWay = (way) => (WAYS[way] ? way : stop('Choose how the money moved.'));
-function mustPast(date) {
-  return mustDate(date) > today() ? stop('This date is in the future.') : date;
-}
 
 // Checks how money is shared over invoices. Nothing can be paid twice or for another client.
 function checkShares(book, client, shares, most) {
@@ -35,13 +31,27 @@ function checkShares(book, client, shares, most) {
   return kept.map(({ invoice, amount }) => ({ invoice, amount }));
 }
 
+// The same slip twice is the same money twice. Cash has no slip, so an empty one is fine.
+function mustBeNewSlip(book, way, ref) {
+  const same = [...book.payments.values()].find(
+    (p) => ref && !p.undone && p.way === way && p.ref.toLowerCase() === ref.toLowerCase(),
+  );
+  if (same) stop(`Slip number ${ref} is already on receipt ${same.no}.`);
+  return ref;
+}
+
+// keepRest: the person at the screen said that the money without an invoice stays as credit.
 export function pay(book, input) {
   const { client, amount } = input;
   mustClient(book, client);
   if (!isMoney(amount) || !amount) stop('Write how much they paid.');
-  const date = mustPast(input.date);
+  const date = mustPast(book, input.date);
   const shares = checkShares(book, client, input.shares, amount);
   const used = sum(shares, (share) => share.amount);
+  const rest = amount - used;
+  if (rest && !input.keepRest)
+    stop(`Say what happens with the ${format(rest)} Ks that no invoice needs.`);
+  const way = mustWay(input.way);
   const number = nextNumber(book, 'receipt', date);
   return {
     type: 'payment',
@@ -52,11 +62,11 @@ export function pay(book, input) {
       no: number.no,
       date,
       amount,
-      way: mustWay(input.way),
-      ref: clean(input.ref, 60),
+      way,
+      ref: mustBeNewSlip(book, way, clean(input.ref, 60)),
       shares,
       papers: shares.map((share) => paperLine(book, share)),
-      rest: amount - used,
+      rest,
     },
   };
 }
@@ -81,7 +91,7 @@ export function useCredit(book, { client, shares, date }) {
   return {
     type: 'use',
     entries: entries(client, { credit: used, owed: -used }),
-    data: { client, date: mustPast(date), shares: kept, amount: used },
+    data: { client, date: mustPast(book, date), shares: kept, amount: used },
   };
 }
 
@@ -92,15 +102,12 @@ export function refund(book, { client, amount, way, date, ref }) {
   return {
     type: 'refund',
     entries: entries(client, { credit: amount, money: -amount }),
-    data: { client, amount, way: mustWay(way), date: mustPast(date), ref: clean(ref, 60) },
+    data: { client, amount, way: mustWay(way), date: mustPast(book, date), ref: clean(ref, 60) },
   };
 }
 
-// For a payment that was typed by mistake. The old record and its number stay in the list.
-export function undoPay(book, { payment: id, reason, date }) {
-  const payment = book.payments.get(id) ?? stop('This payment is gone.');
-  if (payment.undone) stop('This payment was already taken back.');
-  const why = clean(reason, 160) || stop('Write what went wrong.');
+// Where the money of a payment is now. The screen shows the same two amounts before anyone says yes.
+export function whereIs(book, payment) {
   // A credit note may have moved some of this money away from the invoice already.
   const shares = payment.shares
     .map(({ invoice, amount }) => ({
@@ -109,9 +116,18 @@ export function undoPay(book, { payment: id, reason, date }) {
     }))
     .filter((share) => share.amount);
   const fromInvoices = sum(shares, (share) => share.amount);
-  const fromCredit = payment.amount - fromInvoices;
+  return { shares, fromInvoices, fromCredit: payment.amount - fromInvoices };
+}
+
+// For a payment that was typed by mistake. The old record and its number stay in the list.
+// The credit of a client is one pot. It does not matter which payment filled it, only that enough is there.
+export function undoPay(book, { payment: id, reason, date }) {
+  const payment = book.payments.get(id) ?? stop('This payment is gone.');
+  if (payment.undone) stop('This payment was already taken back.');
+  const why = clean(reason, 160) || stop('Write what went wrong.');
+  const { shares, fromInvoices, fromCredit } = whereIs(book, payment);
   if (fromCredit > creditOf(book, payment.client)) {
-    stop('Some of this money was used as credit or given back. That part comes first.');
+    stop('This client does not have enough credit left. Some of it was used or given back.');
   }
   return {
     type: 'undo',
@@ -120,7 +136,7 @@ export function undoPay(book, { payment: id, reason, date }) {
       owed: fromInvoices,
       credit: fromCredit,
     }),
-    data: { payment: id, reason: why, date: mustPast(date), shares },
+    data: { payment: id, reason: why, date: mustPast(book, date), shares },
   };
 }
 
@@ -129,8 +145,10 @@ export function remind(book, { client, tone, date }) {
   if (!TONES.includes(tone)) stop('Choose how it should sound.');
   const late = openInvoices(book, client).filter((invoice) => invoice.due < date);
   if (!late.length) stop('This client has nothing late.');
+  if (creditOf(book, client) >= sum(late, openOf))
+    stop('You already hold enough credit for everything that is late. Use the credit first.');
   return {
     type: 'reminder',
-    data: { client, tone, date: mustDate(date), invoices: late.map((invoice) => invoice.id) },
+    data: { client, tone, date: mustPast(book, date), invoices: late.map((invoice) => invoice.id) },
   };
 }

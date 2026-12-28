@@ -1,10 +1,30 @@
 import { isPercent } from '../money.js';
-import { nextNumber, SERIES } from '../numbers.js';
+import { nextNumber, SERIES, usedBy } from '../numbers.js';
 import { clean, stop } from './check.js';
 
 export const TERMS = { 1: '1 day', 7: '7 days', 30: '30 days' };
 export const LOOKS = ['studio', 'site', 'counter'];
 export const DESIGNS = ['margin', 'engraved', 'block', 'rail', 'docket'];
+
+// What a new office starts with. It has a value for everything the screens need.
+export const DEFAULTS = {
+  name: '',
+  line: '',
+  address: '',
+  phone: '',
+  email: '',
+  payTo: '',
+  signer: '',
+  quoteNote: '',
+  invoiceNote: '',
+  taxName: 'Commercial tax',
+  rate: 0,
+  terms: 7,
+  validDays: 30,
+  look: 'studio',
+  design: 'margin',
+  colour: '#1d1d1f',
+};
 
 const TEXTS = {
   name: 60,
@@ -26,14 +46,21 @@ export function settings(book, input) {
   if ('name' in data && !data.name) stop('Your company needs a name.');
   if ('rate' in data && !isPercent(data.rate)) stop('Tax must be between 0 and 100%.');
   if ('terms' in data && !TERMS[data.terms]) stop('Choose 1, 7 or 30 days.');
+  if (
+    'validDays' in data &&
+    !(Number.isInteger(data.validDays) && data.validDays <= 365 && data.validDays > 0)
+  )
+    stop('A price is good for 1 to 365 days.');
   if ('look' in data && !LOOKS.includes(data.look)) stop('Choose a look.');
   if ('design' in data && !DESIGNS.includes(data.design)) stop('Choose a paper.');
   if ('colour' in data && !/^#[0-9a-f]{6}$/i.test(data.colour)) stop('Choose a colour.');
-  if (data.letters) data.letters = cleanLetters(data.letters);
+  // More lines than this would push the rest of the paper off the page.
+  if (data.payTo) data.payTo = data.payTo.split('\n').slice(0, 8).join('\n').trim();
+  if (data.letters) data.letters = cleanLetters(book, data.letters);
   return { type: 'settings', data };
 }
 
-function cleanLetters(letters) {
+function cleanLetters(book, letters) {
   const kept = Object.keys(SERIES).map((series) => {
     const text = clean(letters[series], 6).toUpperCase() || SERIES[series][1];
     return [
@@ -43,6 +70,10 @@ function cleanLetters(letters) {
   });
   if (new Set(kept.map(([, text]) => text)).size < kept.length)
     stop('Two kinds of paper have the same letters.');
+  for (const [series, text] of kept) {
+    const other = usedBy(book, text).find((used) => used !== series);
+    if (other) stop(`${text} belongs to ${SERIES[other][0].toLowerCase()} that you already made.`);
+  }
   return Object.fromEntries(kept);
 }
 

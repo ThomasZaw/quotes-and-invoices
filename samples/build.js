@@ -1,6 +1,6 @@
 import { addDays, addMonths, monthOf, today as dayOf } from '../engine/dates.js';
 import { newDraft, newLine } from '../engine/drafts.js';
-import { shareOldestFirst } from '../engine/money.js';
+import { shareInOrder } from '../engine/money.js';
 import * as rules from '../engine/rules/index.js';
 import { apply, emptyBook, latest, openInvoices, openOf } from '../engine/state.js';
 
@@ -39,7 +39,7 @@ export function buildSample(info, now = new Date()) {
   function run(rule, input) {
     made += 1;
     const id = `sample-${made}`;
-    // Nine in the morning, and one minute later for every record. Today's records are a little in the past.
+    // Nine in the morning, and one second later for every record. Today's records are a little in the past.
     const morning = new Date(`${day}T09:00:00`).getTime() + made * 1000;
     const record = {
       id,
@@ -114,7 +114,7 @@ export function buildSample(info, now = new Date()) {
     let amount = all;
     if (chance < 0.14 && all > 400000) amount = Math.round((all * 0.6) / 50000) * 50000;
     else if (chance < 0.2) amount = Math.ceil(all / 100000) * 100000;
-    const { shares } = shareOldestFirst(
+    const { shares } = shareInOrder(
       amount,
       due.map((i) => ({ id: i.id, open: openOf(i) })),
     );
@@ -124,7 +124,8 @@ export function buildSample(info, now = new Date()) {
       shares,
       date: day,
       way: pick(['bank', 'bank', 'kbz', 'wave', 'cash']),
-      ref: String(400000 + upTo(99999)),
+      ref: String(400000 + made * 97 + upTo(97)),
+      keepRest: true,
     });
     if (amount < all) later(12, () => payNow(client, invoice));
   }
@@ -138,7 +139,9 @@ export function buildSample(info, now = new Date()) {
     if (answer === 'wait') return;
     const wait = 2 + upTo(settings.validDays - 4);
     if (answer === 'no')
-      later(wait, () => run(rules.decline, { quote, reason: pick(info.lost), date: day }));
+      later(wait, () =>
+        run(rules.decline, { quote, version: 1, reason: pick(info.lost), date: day }),
+      );
     if (answer === 'later') later(Math.ceil(wait / 2), () => secondVersion(quote));
     if (answer === 'yes') later(wait, () => sayYes(quote));
   }

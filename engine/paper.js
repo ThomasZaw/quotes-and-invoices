@@ -1,5 +1,5 @@
 import { longDate, shortDate } from './dates.js';
-import { discountOn, format, pricePaper, worth } from './money.js';
+import { discountOn, format, pricePaper, sum, worth } from './money.js';
 import { LATE } from './reports.js';
 import { inWords } from './words.js';
 
@@ -130,7 +130,7 @@ export function changePaper(record) {
 export function invoicePaper(record) {
   const facts = [
     ['Date', longDate(record.date)],
-    ['Pay before', longDate(record.due)],
+    ['Pay by', longDate(record.due)],
   ];
   const common = { kind: 'invoice', heading: 'Invoice', no: record.no, notes: notesOf(record) };
   if (record.sections) {
@@ -152,12 +152,30 @@ export function invoicePaper(record) {
   });
 }
 
+// A few earlier invoices fit beside the total. More of them become rows, because rows can go on over many pages.
+function earlierInvoices(before) {
+  if (before.length <= 6) {
+    const less = ({ no, text, amount }) => [`Less ${no}, ${text.toLowerCase()}`, -amount];
+    return { rows: [], less: before.map(less) };
+  }
+  const row = { row: 'line', unit: '', qty: null, price: null };
+  return {
+    rows: [
+      { row: 'section', id: 'before', title: 'Already invoiced' },
+      ...before.map(({ no, text, amount }) => ({
+        ...row,
+        id: no,
+        text: no,
+        detail: text,
+        amount: -amount,
+      })),
+    ],
+    less: [['Already invoiced', -sum(before, (old) => old.amount)]],
+  };
+}
+
 function partOfOrder(record) {
   const { part, label, base, tax, total } = record;
-  const before = part.before.map((old) => [
-    `Less ${old.no}, ${old.text.toLowerCase()}`,
-    -old.amount,
-  ]);
   const taxName = `${record.from.taxName || 'Tax'} ${record.rate}%`;
   if (part.lines) {
     const lines = part.lines.map((line, i) => ({
@@ -167,16 +185,23 @@ function partOfOrder(record) {
       amount: line.total,
       detail: line.total === worth(line.price, line.qty) ? '' : 'With the agreed discount',
     }));
+    const { rows, less } = earlierInvoices(part.before);
     return {
-      body: lines,
+      body: [...lines, ...rows],
       totals: [
+        ...(part.cut
+          ? [
+              ['Work', part.base + part.cut.amount],
+              [`Price lowered, ${part.cut.notes.join(', ')}`, -part.cut.amount],
+            ]
+          : []),
         ...(part.tax
           ? [
               ['Subtotal', part.base],
               [taxName, part.tax],
             ]
           : []),
-        ...(before.length ? [['Agreed total', part.agreed], ...before] : []),
+        ...(less.length ? [['Agreed total', part.agreed], ...less] : []),
       ],
       grand: ['Total to pay', total],
     };
@@ -270,6 +295,8 @@ export function receiptPaper(record, ways) {
       })),
       ...rest,
     ],
+    // Somebody could show an old copy as a proof, so every new print says that it is not valid.
+    void: record.undone && `Payment taken back on ${longDate(record.undone.date)}`,
     grand: ['Received', record.amount],
     words: inWords(record.amount),
     sign: [record.from.name, ''],
@@ -289,7 +316,7 @@ export function statementPaper({ from, to, design, colour, first, last, sheet, g
       kind: 'statement',
       heading: 'Statement',
       table: 'statement',
-      heads: ['What', 'Date', 'Asked', 'Paid', 'Balance'],
+      heads: ['What', 'Date', 'Added', 'Taken off', 'Balance'],
       facts: [
         ['From', longDate(first)],
         ['To', longDate(last)],

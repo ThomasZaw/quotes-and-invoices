@@ -1,5 +1,6 @@
 import { html, useEffect, useRef, useState } from '../vendor/preact-htm.js';
-import { format, LIMIT } from '../engine/money.js';
+import { format } from '../engine/money.js';
+import { readNumber } from '../engine/readnumber.js';
 import { ICONS } from './icons.js';
 
 export const cx = (...names) => names.filter(Boolean).join(' ');
@@ -36,9 +37,10 @@ export function Sheet({ title, onClose, children, wide }) {
     </dialog>`;
 }
 
-export function Field({ label, hint, children }) {
+export function Field({ label, hint, wrong, children }) {
   return html`<label class="field">
-    <span>${label}</span>${children}${hint && html`<small>${hint}</small>`}</label>`;
+    <span>${label}</span>${children}
+    ${wrong ? html`<small class="alert" role="alert">${wrong}</small>` : hint && html`<small>${hint}</small>`}</label>`;
 }
 
 export function Text({ label, value, onInput, hint, lines, ...rest }) {
@@ -52,36 +54,41 @@ export function Text({ label, value, onInput, hint, lines, ...rest }) {
   <//>`;
 }
 
-const onlyDigits = (text) => Math.min(LIMIT, Number(text.replace(/\D/g, '').slice(0, 13)));
+// One field for all numbers. It keeps what was typed until the field is left, because "12." is not finished.
+// Something unclear stays there in red and counts as 0, so nobody saves a number they did not mean.
+export function useNumber({ value, onInput, decimals = 0, most, showZero = decimals > 0 }) {
+  const [typed, setTyped] = useState(null);
+  const options = { decimals, most };
+  const wrong = typed === null ? '' : readNumber(typed, options).wrong;
+  const text = decimals ? String : format;
+  const field = {
+    value: typed ?? (value || (showZero && value === 0) ? text(value) : ''),
+    inputmode: decimals ? 'decimal' : 'numeric',
+    autocomplete: 'off',
+    placeholder: '0',
+    'aria-invalid': wrong ? 'true' : null,
+    onInput: (event) => {
+      const next = event.target.value;
+      const read = readNumber(next, options);
+      const isWhole = !decimals && read.value !== null && !read.wrong && !next.includes('.');
+      setTyped(isWhole ? format(read.value) : next);
+      onInput(read.value ?? 0, read.value === null);
+    },
+    onBlur: () => !wrong && setTyped(null),
+  };
+  return { field, wrong };
+}
+
+function NumberField({ label, hint, value, onInput, decimals, most, showZero, ...rest }) {
+  const { field, wrong } = useNumber({ value, onInput, decimals, most, showZero });
+  return html`<${Field} label=${label} hint=${hint} wrong=${wrong}>
+    <input class="number" ...${field} ...${rest} />
+  <//>`;
+}
 
 // Shows 45,600 while the value stays a plain number.
-export function Money({ label, value, onInput, hint, ...rest }) {
-  return html`<${Field} label=${label} hint=${hint}>
-    <input inputmode="numeric" class="number" value=${value ? format(value) : ''} placeholder="0"
-      onInput=${(e) => onInput(onlyDigits(e.target.value))} autocomplete="off" ...${rest} />
-  <//>`;
-}
-
-// "12." is not a number yet, so I keep what was typed until the field is left.
-export function useDecimal(value, onInput) {
-  const [typed, setTyped] = useState(null);
-  return {
-    value: typed ?? (value || value === 0 ? String(value) : ''),
-    onInput: (event) => {
-      const text = event.target.value.replace(',', '.').replace(/[^\d.]/g, '');
-      setTyped(text);
-      onInput(Number(text) || 0);
-    },
-    onBlur: () => setTyped(null),
-  };
-}
-
-export function Decimal({ label, value, onInput, hint, ...rest }) {
-  return html`<${Field} label=${label} hint=${hint}>
-    <input inputmode="decimal" class="number"
-      autocomplete="off" ...${useDecimal(value, onInput)} ...${rest} />
-  <//>`;
-}
+export const Money = (props) => html`<${NumberField} ...${props} />`;
+export const Decimal = (props) => html`<${NumberField} decimals=${2} ...${props} />`;
 
 export function DateField({ label, value, onInput, ...rest }) {
   return html`<${Field} label=${label}>
@@ -117,9 +124,15 @@ export function Switch({ label, on, onChange }) {
 
 // The main button. When it cannot work yet, it stays readable and says what is missing.
 export function Main({ missing, busy, onClick, children }) {
+  const press = ({ currentTarget }) => {
+    const unclear = currentTarget
+      .closest('dialog, .desk, .page')
+      ?.querySelector('[aria-invalid=true]');
+    if (unclear) return unclear.focus();
+    if (!missing && !busy) onClick();
+  };
   return html`<div class="main-box">
-    <button type="button" class="main" aria-disabled=${Boolean(missing || busy)}
-      onClick=${() => !missing && !busy && onClick()}>
+    <button type="button" class="main" aria-disabled=${Boolean(missing || busy)} onClick=${press}>
       ${children}</button>
     ${missing && html`<p class="missing" role="status">${missing}</p>`}
   </div>`;

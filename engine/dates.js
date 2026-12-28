@@ -8,6 +8,9 @@ const fromUtc = (time) => new Date(time).toISOString().slice(0, 10);
 export function today(now = new Date()) {
   return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
 }
+// A screen can stay open all night. This is how long it can trust its date.
+export const untilMidnight = (now = new Date()) =>
+  new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1) - now;
 export const isDate = (text) =>
   /^\d{4}-\d{2}-\d{2}$/.test(text ?? '') &&
   !Number.isNaN(toUtc(text)) &&
@@ -21,6 +24,9 @@ export function addMonths(month, count) {
   const all = year * 12 + number - 1 + count;
   return `${Math.floor(all / 12)}-${two((all % 12) + 1)}`;
 }
+
+// The first day of a period that ends today. 1 is only this month, 3 is this month and two before it.
+export const startOf = (date, months) => `${addMonths(monthOf(date), 1 - months)}-01`;
 
 // Day 31 becomes 30, 29 or 28 in a shorter month.
 export function dayInMonth(month, day) {

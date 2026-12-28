@@ -82,8 +82,9 @@ export function pricePaper({ sections, off, rate = 0 }, ticked = []) {
   };
 }
 
-// Shares a payment over invoices, the oldest first. What nobody needs stays as credit.
-export function shareOldestFirst(amount, invoices) {
+// Shares a payment over invoices in the order they come. openInvoices gives the earliest due date first,
+// because that invoice becomes late first. What nobody needs is left over.
+export function shareInOrder(amount, invoices) {
   let left = amount;
   const shares = [];
   for (const { id, open } of invoices) {

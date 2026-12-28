@@ -1,13 +1,14 @@
 import { checkEntries, post } from './ledger.js';
 import { sum, thousandths } from './money.js';
 import { claimNumber, leaveGap } from './numbers.js';
+import { DEFAULTS } from './rules/setup.js';
 
 // The office is a list of records. This file reads the list and works out what is true now.
 
 export function emptyBook() {
   return {
     seen: new Set(),
-    settings: {},
+    settings: { ...DEFAULTS },
     logos: {},
     clients: {},
     quotes: new Map(),
@@ -21,6 +22,7 @@ export function emptyBook() {
     repeats: {},
     reminders: [],
     numbers: {},
+    issued: new Set(),
     accounts: {},
     clientAccounts: {},
     backupAt: 0,
@@ -31,13 +33,19 @@ export const latest = (quote) => quote.versions.at(-1);
 export const openOf = (invoice) => invoice.total - invoice.credited - invoice.paid;
 export const leftToInvoice = (order) => order.total - order.billed;
 export const creditOf = (book, client) => -(book.clientAccounts[client]?.credit ?? 0) || 0;
+export const lastMoney = (book, client) => book.clientAccounts[client]?.last ?? '';
 export const owedBy = (book, client) => book.clientAccounts[client]?.owed ?? 0;
 
-// Oldest due date first. Two invoices with the same date keep the order of their numbers.
+// The earliest due date first, not the oldest paper: an invoice for 1 day can come before one for 30 days.
+// Two invoices with the same date keep the order of their numbers.
 export const openInvoices = (book, client) =>
   [...book.invoices.values()]
     .filter((invoice) => openOf(invoice) > 0 && (!client || invoice.client === client))
     .sort((a, b) => a.due.localeCompare(b.due) || a.no.localeCompare(b.no));
+
+// The last reminder that named one of these invoices.
+export const reminderFor = (book, invoices) =>
+  book.reminders.findLast((r) => invoices.some((invoice) => r.invoices.includes(invoice.id)));
 
 export function quoteStatus(quote, today) {
   if (quote.status === 'sent' && latest(quote).until < today) return 'expired';
@@ -55,6 +63,8 @@ export function orderStatus(order) {
   if (leftToInvoice(order) > 0) return order.billed > 0 ? 'part' : 'new';
   return order.invoices.some((invoice) => openOf(invoice) > 0) ? 'billed' : 'done';
 }
+
+export const taxFits = (tax, total) => tax >= 0 && tax <= total;
 
 function payShares(book, shares, date) {
   for (const { invoice: id, amount } of shares) {
@@ -120,6 +130,7 @@ const byType = {
       billedTax: 0,
       invoices: [],
       changes: [],
+      cuts: [],
     });
   },
   change(book, { id, at, data }) {
@@ -165,6 +176,7 @@ const byType = {
       order.total -= data.total;
       order.tax -= data.tax;
       order.base -= data.total - data.tax;
+      order.cuts.push(data.no);
     }
   },
 
@@ -192,6 +204,7 @@ const byType = {
       id: key,
       done: old?.done ?? {},
       skipped: old?.skipped ?? {},
+      version: (old?.version ?? 0) + 1,
       stopped: '',
     };
   },
@@ -248,5 +261,11 @@ export function checkBook(book) {
       `${order.no} is invoiced for more than was agreed.`,
     );
     must(order.base + order.tax === order.total, `${order.no} does not add up.`);
+    // The tax that is left must fit into the money that is left. So when nothing is left, it is exact.
+    const taxed = sum(order.invoices, (invoice) => invoice.tax - invoice.creditedTax);
+    must(
+      taxed === order.billedTax && taxFits(order.tax - taxed, order.total - billed),
+      `The invoices of ${order.no} have a different tax than the order.`,
+    );
   }
 }

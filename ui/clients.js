@@ -1,9 +1,9 @@
 import { html, useState } from '../vendor/preact-htm.js';
-import { addDays, addMonths, longDate, monthOf, shortDate } from '../engine/dates.js';
+import { longDate, shortDate, startOf } from '../engine/dates.js';
 import { format, sum } from '../engine/money.js';
 import { statementPaper } from '../engine/paper.js';
 import { ageing, daysLate, habitOf, statement } from '../engine/reports.js';
-import * as rules from '../engine/rules/index.js';
+import { WAYS } from '../engine/rules/index.js';
 import { creditOf, openInvoices, openOf, owedBy } from '../engine/state.js';
 import { AgeBar } from './age.js';
 import { ClientForm } from './clientpick.js';
@@ -64,6 +64,7 @@ function ClientView({ client }) {
   const { book, today, go } = useOffice();
   const { start } = useStart();
   const [sheet, setSheet] = useState(null);
+  const [all, setAll] = useState(false);
   const close = () => setSheet(null);
   const row = ageing(book, today).rows.find((r) => r.client === client.id);
   const open = openInvoices(book, client.id);
@@ -111,15 +112,16 @@ function ClientView({ client }) {
       ${
         payments.length > 0 &&
         html`<h3>Payments</h3>
-        <ul class="list">${payments.slice(0, 12).map(
+        <ul class="list">${(all ? payments : payments.slice(0, 12)).map(
           (p) => html`<li key=${p.id}><button class=${`item ${p.undone ? 'gone' : ''}`}
             onClick=${() => setSheet(p.id)}>
           <span class="item-main"><b>${p.no}</b>
-            <small>${longDate(p.date)}, ${rules.WAYS[p.way]}</small></span>
+            <small>${longDate(p.date)}, ${WAYS[p.way]}</small></span>
           <span class="item-side"><${Ks}
             of=${p.amount} />${p.undone && html`<small>Taken back</small>`}</span></button></li>`,
         )}</ul>
-        ${payments.length > 12 && html`<p class="quiet">The older ones are in the statement.</p>`}`
+        ${!all && payments.length > 12 && html`<button class="text"
+          onClick=${() => setAll(true)}>Show all ${payments.length} payments</button>`}`
       }
     </div>
     ${sheet === 'edit' && html`<${ClientForm} client=${client} onClose=${close} onDone=${close} />`}
@@ -134,8 +136,9 @@ function ClientView({ client }) {
 
 function StatementSheet({ client, groups, onClose }) {
   const { book, today } = useOffice();
-  const months = (count) => `${addMonths(monthOf(today), -count)}-01`;
-  const [first, setFirst] = useState(months(2));
+  const [months, setMonths] = useState(3);
+  const [own, setOwn] = useState('');
+  const first = own || startOf(today, months);
   const sheet = statement(book, client.id, first, today);
   const { settings } = book;
   const paper = statementPaper({
@@ -151,11 +154,14 @@ function StatementSheet({ client, groups, onClose }) {
   });
   return html`<${PaperSheet} title="Statement" paper=${paper} logo=${book.logos[settings.logo]}
     onClose=${onClose}>
-    <${Pick} small label="From" value=${first} onPick=${setFirst} options=${[
-      [months(0), 'This month'],
-      [months(2), '3 months'],
-      [months(11), 'A year'],
+    <${Pick} small label="From" value=${own ? null : months} onPick=${(next) => {
+      setMonths(next);
+      setOwn('');
+    }} options=${[
+      [1, 'This month'],
+      [3, '3 months'],
+      [12, 'A year'],
     ]} />
-    <${DateField} label="From" value=${first} max=${addDays(today, 0)} onInput=${setFirst} />
+    <${DateField} label="From" value=${first} max=${today} onInput=${setOwn} />
   <//>`;
 }

@@ -1,13 +1,14 @@
-import { addDays, daysBetween } from '../dates.js';
-import { partOf, percentOf, pricePaper, sum, taxOn, thousandths } from '../money.js';
+import { daysBetween } from '../dates.js';
+import { partOf, pricePaper, sum, taxOn, thousandths } from '../money.js';
 import { nextNumber } from '../numbers.js';
-import { latest, leftToInvoice, quoteStatus } from '../state.js';
+import { latest, quoteStatus, taxFits } from '../state.js';
 import {
   clean,
   cleanOff,
   cleanSections,
   mustClient,
   mustDate,
+  mustPast,
   mustPercent,
   stop,
 } from './check.js';
@@ -18,7 +19,7 @@ export function quote(book, draft) {
   const old = draft.quote && (book.quotes.get(draft.quote) ?? stop('This quotation is gone.'));
   if (old?.status === 'accepted') stop('The client already said yes. Write a change order.');
   if (old && old.versions.length !== draft.after)
-    stop('A newer version was already sent. Start from that one.');
+    stop('There is a newer version already. Start from that one.');
 
   const date = mustDate(draft.date);
   const until = mustDate(draft.until, 'last day');
@@ -55,18 +56,22 @@ export function quote(book, draft) {
   };
 }
 
-function waiting(book, id) {
+// An answer belongs to the version the client saw, and only while the quotation waits for one.
+function waiting(book, id, version) {
   const found = book.quotes.get(id) ?? stop('This quotation is gone.');
   if (found.status === 'accepted') stop('This quotation was already accepted.');
+  if (found.status === 'declined')
+    stop('This quotation is already closed. Make a new offer first.');
+  const newest = latest(found).version;
+  if (newest !== version) stop(`Version ${newest} is the newest. Open that one first.`);
   return found;
 }
 
 export function accept(book, { quote: id, version, ticked = [], date, late }) {
-  const found = waiting(book, id);
+  const found = waiting(book, id, version);
   const paper = latest(found);
-  if (paper.version !== version)
-    stop(`Version ${paper.version} is the newest. Open that one first.`);
-  if (mustDate(date) < paper.date) stop('The client cannot say yes before the paper was written.');
+  if (mustPast(book, date) < paper.date)
+    stop('The client cannot say yes before the paper was written.');
   if (quoteStatus(found, date) === 'expired' && !late)
     stop('This price has ended. Say that you still keep it.');
   const options = paper.sections
@@ -113,11 +118,10 @@ function keepLines(paper, priced) {
   }));
 }
 
-export function decline(book, { quote: id, reason, date }) {
-  const found = waiting(book, id);
-  if (found.status === 'declined') stop('This quotation is already closed.');
+export function decline(book, { quote: id, version, reason, date }) {
+  waiting(book, id, version);
   const why = clean(reason, 160) || stop('Choose a reason. It helps you with the next price.');
-  return { type: 'declined', data: { quote: id, reason: why, date: mustDate(date) } };
+  return { type: 'declined', data: { quote: id, reason: why, date: mustPast(book, date) } };
 }
 
 // What a change order does to the agreed price. The screen uses this too, so they can never disagree.
@@ -155,10 +159,12 @@ export function change(book, draft) {
   });
   if (sections.some((s) => s.lines.some((line) => line.optional)))
     stop('A change order has no optional lines.');
-  const date = mustDate(draft.date);
+  const date = mustPast(book, draft.date);
   const priced = priceChange(order, { sections, takes: draft.takes });
   const total = order.total + priced.total;
   if (total < order.billed) stop('You already invoiced more than this. Write a credit note first.');
+  if (!taxFits(order.tax + priced.tax - order.billedTax, total - order.billed))
+    stop('The tax on the invoices would not fit the new price. Write a credit note first.');
   const number = nextNumber(book, 'change', date);
   return {
     type: 'change',

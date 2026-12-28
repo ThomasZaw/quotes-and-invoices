@@ -1,6 +1,5 @@
 import { html } from '../../vendor/preact-htm.js';
-import { format, LIMIT } from '../../engine/money.js';
-import { cx, useDecimal } from '../parts.js';
+import { cx, useNumber } from '../parts.js';
 
 // Writing on the paper itself. The text lies under the field in the same box and the same font,
 // so the row is exactly as tall as the printed one. The printer gets the text, the screen gets the field.
@@ -21,18 +20,10 @@ export function Write({ at, value, onInput, label, hint, longest = 120, lines, .
   <//>`;
 }
 
-export function WriteMoney({ at, value, onInput, label }) {
-  const type = (e) =>
-    onInput(Math.min(LIMIT, Number(e.target.value.replace(/\D/g, '').slice(0, 13))));
-  return html`<${Box} value=${value ? format(value) : ''} className="right">
-    <input data-at=${at} inputmode="numeric" value=${value ? format(value) : ''} placeholder="0"
-      aria-label=${label} onInput=${type} />
-  <//>`;
-}
-
-export function WriteDecimal({ at, value, onInput, label }) {
-  const field = useDecimal(value, onInput);
+export function WriteNumber({ at, label, ...number }) {
+  const { field, wrong } = useNumber(number);
   return html`<${Box} value=${field.value} className="right">
-    <input data-at=${at} inputmode="decimal" maxlength="10" placeholder="0" aria-label=${label} ...${field} />
+    <input data-at=${at} aria-label=${label} ...${field} />
+    ${wrong && html`<small class="wrong" role="alert">${wrong}</small>`}
   <//>`;
 }

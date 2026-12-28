@@ -47,3 +47,13 @@ function heightOf(group, blocks, firstHead, head) {
     firstHead + (startsLater ? head : 0),
   );
 }
+
+// A block taller than a page would be cut off, so a very long paragraph becomes several.
+// It breaks after a sentence, or at least between two words.
+export function shorter(text, most = 600) {
+  if (text.length <= most) return [text];
+  const start = text.slice(0, most);
+  const end = Math.max(start.lastIndexOf('. ') + 1, start.lastIndexOf('။') + 1);
+  const at = end > most / 2 ? end : start.lastIndexOf(' ') > 0 ? start.lastIndexOf(' ') : most;
+  return [text.slice(0, at).trim(), ...shorter(text.slice(at).trim(), most)];
+}

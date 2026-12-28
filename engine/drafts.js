@@ -3,8 +3,8 @@ import { LIMIT } from './money.js';
 import { DESIGNS, TERMS } from './rules/setup.js';
 import { latest } from './state.js';
 
-// A draft is pencil: it can change as often as you like. A sent paper is ink.
-// The id of the draft becomes the id of the record, so sending twice still sends once.
+// A draft is pencil: it can change as often as you like. A finished paper is ink.
+// The id of the draft becomes the id of the record, so finishing twice still makes one paper.
 
 const id = () => crypto.randomUUID();
 export const newLine = () => ({
@@ -27,7 +27,7 @@ export function newDraft(kind, settings, today, more = {}) {
     client: null,
     title: '',
     date: today,
-    until: addDays(today, settings.validDays ?? 30),
+    until: addDays(today, settings.validDays),
     terms: settings.terms,
     sections: [newSection()],
     off: null,
@@ -80,6 +80,7 @@ export const repeatOf = (plan, settings, today) =>
     terms: plan.terms,
     day: plan.day,
     from: plan.from,
+    after: plan.version,
   });
 
 const text = (value) => (typeof value === 'string' ? value : '');
@@ -89,7 +90,8 @@ const offFrom = (off) =>
     ? { kind: off.kind === 'percent' ? 'percent' : 'amount', value: off.value }
     : null;
 
-function readLine(line) {
+function readLine(raw) {
+  const line = raw ?? {};
   return {
     ...newLine(),
     id: line.id ?? id(),
@@ -130,11 +132,14 @@ export function readDraft(book, raw, today) {
     terms: TERMS[raw.terms] ? Number(raw.terms) : base.terms,
     day: Number.isInteger(raw.day) ? raw.day : 1,
     from: text(raw.from) || base.from,
-    takes: (Array.isArray(raw.takes) ? raw.takes : []).filter((take) => known.has(take.line)),
+    takes: (Array.isArray(raw.takes) ? raw.takes : []).filter(
+      (take) => known.has(take?.line) && Number.isFinite(take.qty),
+    ),
     sections: sections.map((s) => ({
       id: s?.id ?? id(),
       title: text(s?.title),
-      lines: (s?.lines ?? []).map(readLine),
+      isNew: Boolean(s?.isNew),
+      lines: (Array.isArray(s?.lines) ? s.lines : []).map(readLine),
     })),
   };
 }

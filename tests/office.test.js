@@ -92,7 +92,7 @@ test('a statement ends with what the client owes', () => {
   const all = statement(book, 'a', '2000-01-01', DAY);
   assert.equal(all.end, owedBy(book, 'a'));
   const month = statement(book, 'a', addDays(DAY, -10), DAY);
-  assert.deepEqual([month.start, month.asked, month.paid, month.end], [700, 500, 100, 1100]);
+  assert.deepEqual([month.start, month.added, month.takenOff, month.end], [700, 500, 100, 1100]);
 });
 
 test('reports: won, lost, expected and profit', () => {
@@ -100,7 +100,7 @@ test('reports: won, lost, expected and profit', () => {
   const order = agree([line(1000, 2, { cost: 600 })]);
   agree([line(500)]);
   const lost = run(rules.quote, draft('quote', { sections: [section(line(4000))] }));
-  run(rules.decline, { quote: lost, reason: 'Too expensive', date: DAY });
+  run(rules.decline, { quote: lost, version: 1, reason: 'Too expensive', date: DAY });
   const answers = wonAndLost(book, DAY, DAY, DAY);
   assert.deepEqual([answers.won.amount, answers.lost.amount], [2625, 4200]);
   assert.equal(answers.reasons[0].reason, 'Too expensive');
@@ -135,7 +135,7 @@ test('a reminder names the late papers only, in three tones', () => {
     assert.match(text, /1,500 Ks/);
     assert.doesNotMatch(text, /9,999/);
   }
-  assert.deepEqual([1, 20, 60].map(toneFor), ['friendly', 'firm', 'final']);
+  assert.deepEqual([1, 20, 60].map(toneFor), ['friendly', 'firm', 'firm']);
 });
 
 test('pages: the head repeats, nothing is cut and totals are never alone', () => {

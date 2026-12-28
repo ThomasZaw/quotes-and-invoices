@@ -7,8 +7,10 @@ import {
   useRef,
   useState,
 } from '../vendor/preact-htm.js';
-import { today } from '../engine/dates.js';
+import { today, untilMidnight } from '../engine/dates.js';
+import { OLD_FORM } from '../engine/log.js';
 import { NotAllowed } from '../engine/rules/index.js';
+import { lastMoney } from '../engine/state.js';
 
 const Office = createContext();
 export const useOffice = () => useContext(Office);
@@ -24,6 +26,22 @@ export function OfficeProvider({ log, company, children }) {
   const [message, setMessage] = useState(null);
 
   useEffect(() => log.listen(refresh), []);
+
+  // Midnight changes what is late. A sleeping computer misses it, so I also look when somebody comes back.
+  useEffect(() => {
+    let timer;
+    const newDay = () => {
+      refresh();
+      clearTimeout(timer);
+      timer = setTimeout(newDay, untilMidnight() + 1000);
+    };
+    newDay();
+    addEventListener('visibilitychange', newDay);
+    return () => {
+      clearTimeout(timer);
+      removeEventListener('visibilitychange', newDay);
+    };
+  }, []);
 
   // The address of the page keeps the place, so loading again or going back works as people expect.
   useEffect(() => {
@@ -83,18 +101,22 @@ export function OfficeProvider({ log, company, children }) {
 
 // One id for one form. Tapping twice saves once.
 // "send" gives the id of the saved record, or null, so the form stays open when something is wrong.
-export function useForm(rule) {
-  const { act } = useOffice();
+// A form about money also names its client. If their money changes in another window, "old" says so
+// and nothing is saved until the form is opened again with the new amounts.
+export function useForm(rule, client) {
+  const { act, book } = useOffice();
   const id = useRef(crypto.randomUUID());
+  const [since] = useState(() => client && { client, last: lastMoney(book, client) });
   const [busy, setBusy] = useState(false);
   const send = async (input) => {
     if (busy) return null;
     setBusy(true);
-    const saved = await act(rule, input, id.current);
+    const saved = await act(rule, input, id.current, { since });
     setBusy(false);
     return saved;
   };
-  return { send, busy };
+  const isOld = since && !busy && !book.seen.has(id.current) && lastMoney(book, client) !== since.last;
+  return { send, busy, old: isOld ? OLD_FORM : '' };
 }
 
 // What a rule would say if we saved now. The screen shows it before anyone taps the button.

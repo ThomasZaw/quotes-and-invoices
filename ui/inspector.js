@@ -1,17 +1,19 @@
-import { html } from '../vendor/preact-htm.js';
+import { html, useState } from '../vendor/preact-htm.js';
 import { format } from '../engine/money.js';
 import { stopRepeat, TERMS } from '../engine/rules/index.js';
 import { addDays, daysBetween } from '../engine/dates.js';
-import { costOf } from './draft.js';
+import { costOf, leftOf } from './draft.js';
 import {
   DateField,
   Decimal,
   Icon,
   Ks,
+  Main,
   Money,
   Pick,
   Rolling,
   Select,
+  Sheet,
   Switch,
   Text,
 } from './parts.js';
@@ -27,8 +29,8 @@ export function Discount({ label, off, onChange }) {
   return html`<div class="field"><span>${label}</span><div class="discount">
     ${
       kind === 'percent'
-        ? html`<${Decimal} value=${off?.value || ''} onInput=${(n) => set(Math.min(100, n))}
-          placeholder="0" aria-label=${`${label} in percent`} />`
+        ? html`<${Decimal} value=${off?.value || ''} onInput=${set} most=${100}
+          aria-label=${`${label} in percent`} />`
         : html`<${Money} value=${off?.value} onInput=${set} aria-label=${`${label} in kyats`} />`
     }
     <${Pick} small label="Kind of discount" value=${kind}
@@ -50,7 +52,8 @@ export function LineTools({ draft, line, lines, setActive, add }) {
       lines="3" maxlength="900" placeholder="What is inside, sizes, colours" />
     <${Discount} label="Discount on this line" off=${line.off} onChange=${set('off')} />
     <${Money} label="What it costs you, each" hint="Never on the paper. For your profit."
-      value=${line.cost} onInput=${(n) => lines.set(line.id, { cost: n || null })} />
+      value=${line.cost} showZero onInput=${(n, isEmpty) =>
+      lines.set(line.id, { cost: isEmpty ? null : n })} />
     ${draft.kind === 'quote' && html`<${Switch} label="Option: the client can choose it"
       on=${line.optional} onChange=${set('optional')} />`}
     <div class="line-tools" role="group" aria-label="This line">
@@ -66,10 +69,11 @@ export function LineTools({ draft, line, lines, setActive, add }) {
 }
 
 export function WhenFields({ draft, change }) {
+  const { today } = useOffice();
   if (draft.kind === 'repeat') {
     return html`<div class="two">
-        <${Decimal} label="Day of the month" value=${draft.day}
-          onInput=${(n) => change({ day: Math.min(31, Math.floor(n)) })} maxlength="2" />
+        <${Money} label="Day of the month" value=${draft.day} most=${31}
+          onInput=${(day) => change({ day })} />
         <${Text} label="First month" type="month" value=${draft.from}
           onInput=${(from) => from && change({ from })} />
       </div>
@@ -78,7 +82,9 @@ export function WhenFields({ draft, change }) {
         <${Pick} label="Days to pay" value=${draft.terms} onPick=${(terms) => change({ terms })}
         options=${DAYS} /></div>`;
   }
-  const date = html`<${DateField} label="Date" value=${draft.date} onInput=${(next) =>
+  // Only a quotation may start tomorrow. The others change what a client owes.
+  const date = html`<${DateField} label="Date" value=${draft.date}
+    max=${draft.kind === 'quote' ? null : today} onInput=${(next) =>
     change({
       date: next,
       until: addDays(next, Math.max(0, daysBetween(draft.date, draft.until))),
@@ -98,7 +104,7 @@ export function MoneyFields({ draft, change }) {
   return html`<${Discount} label="Discount on everything" off=${draft.off}
     onChange=${(off) => change({ off })} />
     <${Decimal} label="Tax, %" value=${draft.rate}
-      onInput=${(rate) => change({ rate: Math.min(100, rate) })}
+      onInput=${(rate) => change({ rate })} most=${100}
       hint=${draft.rate ? '' : 'No tax on this paper.'} />`;
 }
 
@@ -118,9 +124,9 @@ function Takes({ draft, change }) {
   return html`<div class="takes"><h3>Take out of the order</h3>
     ${rest.map(
       (line) => html`<div key=${line.id}><span>${line.text}
-        <small>${Math.round((line.qty - line.taken) * 1000) / 1000} ${line.unit} agreed</small></span>
-      <${Decimal} value=${qtyOf(line.id)}
-        onInput=${(qty) => set(line.id, Math.min(qty, Math.round((line.qty - line.taken) * 1000) / 1000))} aria-label=${`Take out ${line.text}`} /></div>`,
+        <small>${leftOf(line)} ${line.unit} agreed</small></span>
+      <${Decimal} value=${qtyOf(line.id)} decimals=${3} most=${leftOf(line)}
+        onInput=${(qty) => set(line.id, qty)} aria-label=${`Take out ${line.text}`} /></div>`,
     )}
   </div>`;
 }
@@ -184,16 +190,35 @@ export function Inspector(tools) {
         <button class="text" onClick=${() => lines.dropSection(s.id)}>Join with the one above</button></p>`,
       )}</section>`
     }
-    <${Ending} draft=${draft} throwAway=${throwAway} />
+    <${Ending} draft=${draft} throwAway=${throwAway} paper=${paper} />
   </div>`;
 }
 
-export function Ending({ draft, throwAway }) {
-  const { today, act } = useOffice();
+// These two cannot come back, so they ask first and say what goes away.
+export function Ending({ draft, throwAway, paper }) {
+  const { book, today, act } = useOffice();
+  const [asking, setAsking] = useState(null);
+  const client = book.clients[draft.client]?.name ?? 'No client yet';
   const stop = async () =>
     (await act(stopRepeat, { repeat: draft.repeat, date: today })) && throwAway();
+  const isStopped = book.repeats[draft.repeat]?.stopped;
   return html`<div class="ending">
-    ${draft.repeat && html`<button class="text danger" onClick=${stop}>Stop this monthly invoice</button>`}
+    ${draft.repeat && !isStopped && html`<button class="text danger"
+      onClick=${() => setAsking('stop')}>Stop this monthly invoice</button>`}
     <button class="text danger"
-      onClick=${throwAway}>${draft.repeat ? 'Forget these changes' : 'Delete this draft'}</button></div>`;
+      onClick=${() => setAsking('delete')}>${draft.repeat ? 'Forget these changes' : 'Delete this draft'}</button>
+    ${
+      asking &&
+      html`<${Sheet} title=${asking === 'stop' ? 'Stop this monthly invoice?' : 'Delete this draft?'}
+      onClose=${() => setAsking(null)}>
+      <p><b>${client}</b>, ${draft.title || 'no title yet'}, <${Ks} of=${paper.grand[1]} /></p>
+      <p>${
+        asking === 'stop'
+          ? 'No new month comes after today. Months that are waiting now stay in the list until you make or skip them.'
+          : 'This cannot be undone. Finished papers stay.'
+      }</p>
+      <${Main} onClick=${asking === 'stop' ? stop : throwAway}>
+        ${asking === 'stop' ? 'Stop it' : 'Delete it'}<//>
+    <//>`
+    }</div>`;
 }

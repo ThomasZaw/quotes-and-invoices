@@ -1,5 +1,5 @@
 import { html, useState } from '../vendor/preact-htm.js';
-import { addDays, monthName, monthOf, shortDate } from '../engine/dates.js';
+import { addDays, longDate, monthName, monthOf, shortDate } from '../engine/dates.js';
 import { copyOf, repeatOf } from '../engine/drafts.js';
 import { format, pricePaper } from '../engine/money.js';
 import { creditPaper, invoicePaper } from '../engine/paper.js';
@@ -21,7 +21,7 @@ import {
   Text,
 } from './parts.js';
 import { PaperSheet, PaySheet, ReceiptSheet } from './pay.js';
-import { Pages, printPaper } from './paper/pages.js';
+import { Pages, PrintButton } from './paper/pages.js';
 import { draftItems, useStart } from './quotes.js';
 import { RemindSheet } from './remind.js';
 import { problemWith, useForm, useOffice } from './store.js';
@@ -55,7 +55,9 @@ export function Invoices({ id }) {
   );
 
   const all = [...book.invoices.values()].reverse();
-  const plans = Object.values(book.repeats).filter((plan) => !plan.stopped);
+  const plans = Object.values(book.repeats).filter(
+    (plan) => !plan.stopped || rules.monthsDue(plan, today).length,
+  );
   const groups = {
     open: all.filter(isOpen),
     late: all.filter(isLate).sort((a, b) => a.due.localeCompare(b.due)),
@@ -96,20 +98,21 @@ export function Invoices({ id }) {
     ]}
     tools=${html`<button class="main small" onClick=${() => start(isMonthly ? 'repeat' : 'invoice')}>
       <${Icon} name="plus" />New</button>`}
-    empty=${isMonthly ? html`<${Monthly} plans=${plans} />` : html`<${Empty}
+    below=${isMonthly && html`<${Monthly} plans=${plans} />`}
+    empty=${!isMonthly && html`<${Empty}
       title=${filter === 'late' ? 'Nobody is late' : 'No invoices here'} />`}>
     ${invoice ? html`<${InvoiceView} key=${invoice.id}
-      invoice=${invoice} />` : isMonthly && plans.length > 0 && html`<${NextOne} plan=${plans[0]} />`}
+      invoice=${invoice} />` : isMonthly && plans.length > 0 && html`<${NextOne} plan=${plans.find((plan) => !plan.stopped) ?? plans[0]} />`}
   <//>`;
 }
 
-// Monthly invoices wait here until somebody sends them. I never send one alone,
+// Monthly invoices wait here until somebody makes them. I never make one alone,
 // because a client who stopped last week should not get a paper.
 function Monthly({ plans }) {
   const { book, today, act, say } = useOffice();
   const { open } = useStart();
   const [skip, setSkip] = useState(null);
-  const send = async (plan, month) => {
+  const make = async (plan, month) => {
     // The id comes from the month, so two fast taps can only make one invoice.
     const saved = await act(
       rules.issueRepeat,
@@ -128,10 +131,15 @@ function Monthly({ plans }) {
       <p class="quiet">${plan.title.replace('{month}', 'every month')}, on day ${plan.day}</p>
       ${rules.monthsDue(plan, today).map(
         (month) => html`<div class="due" key=${month}>
-          <button class="main small" onClick=${() => send(plan, month)}>Make ${monthName(month)}</button>
+          <button class="main small" onClick=${() => make(plan, month)}>Make ${monthName(month)}</button>
         <button class="text" onClick=${() => setSkip({ plan, month })}>Skip</button></div>`,
       )}
-      <button class="text" onClick=${() => open(repeatOf(plan, book.settings, today))}>Change or stop</button>
+      ${
+        plan.stopped
+          ? html`<p class="quiet">Stopped on ${longDate(plan.stopped)}. Make or skip what is left.</p>`
+          : html`<button class="text"
+            onClick=${() => open(repeatOf(plan, book.settings, today))}>Change or stop</button>`
+      }
     </li>`,
     )}
     ${skip && html`<${SkipSheet} ...${skip} onClose=${() => setSkip(null)} />`}
@@ -187,8 +195,7 @@ function InvoiceView({ invoice }) {
       <button class="round only-phone" onClick=${() => go('invoices')} aria-label="Back to the list">
         <${Icon} name="back" /></button>
       <h2>${invoice.no}</h2>
-      <button class="round" onClick=${printPaper} aria-label="Print or save as PDF">
-        <${Icon} name="print" /></button>
+      <${PrintButton} />
     </header>
     <aside class="view-side">
       <p class="figure"><${Rolling} of=${openAmount || invoice.total} /></p>
@@ -235,7 +242,7 @@ function InvoiceView({ invoice }) {
 
 function CreditNoteSheet({ invoice, onClose, onDone }) {
   const { book, today, say } = useOffice();
-  const { send, busy } = useForm(rules.creditNote);
+  const { send, busy, old } = useForm(rules.creditNote, invoice.client);
   const left = invoice.total - invoice.credited;
   const [form, setForm] = useState({ amount: left, reason: '', meaning: 'cheaper', date: today });
   const set = (key) => (value) => setForm((old) => ({ ...old, [key]: value }));
@@ -248,8 +255,8 @@ function CreditNoteSheet({ invoice, onClose, onDone }) {
     onDone(id);
   };
   return html`<${Sheet} title=${`Credit note for ${invoice.no}`} onClose=${onClose}>
-    <p class="quiet">A sent invoice never changes. A credit note takes money off it.</p>
-    <${Money} label="Take off" value=${form.amount} onInput=${(n) => set('amount')(Math.min(n, left))}
+    <p class="quiet">A finished invoice never changes. A credit note takes money off it.</p>
+    <${Money} label="Take off" value=${form.amount} onInput=${set('amount')} most=${left}
       hint=${`Up to ${format(left)} Ks`} />
     <${Text} label="Reason, printed on the paper" value=${form.reason} onInput=${set('reason')}
       placeholder="Two boxes were broken" maxlength="200" />
@@ -265,7 +272,7 @@ function CreditNoteSheet({ invoice, onClose, onDone }) {
       class="notice">
       ${format(back)} Ks of this was already paid. It becomes credit for ${book.clients[invoice.client].name}.</p>`}
     <${DateField} label="Date" value=${form.date} max=${today} onInput=${set('date')} />
-    <${Main} missing=${busy ? '' : problemWith(rules.creditNote, book, input)} busy=${busy}
+    <${Main} missing=${busy ? '' : old || problemWith(rules.creditNote, book, input)} busy=${busy}
       onClick=${save}>Make the credit note<//>
   <//>`;
 }

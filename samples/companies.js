@@ -473,8 +473,8 @@ export const COMPANIES = {
                 9100,
               ],
               [
-                'Wood pattern floor',
-                'Instead of tiles in the seating area.',
+                'Wood pattern floor in the seating area',
+                'Instead of the tiles there. This is only the extra price.',
                 220,
                 'sq ft',
                 6500,

@@ -7,7 +7,7 @@ import { nextNumber, SERIES } from '../engine/numbers.js';
 import { buildSample } from '../samples/build.js';
 import { COMPANIES } from '../samples/companies.js';
 import { Colours } from './inspector.js';
-import { Decimal, Main, Pick, Select, Sheet, Text } from './parts.js';
+import { Decimal, Main, Money, Pick, Select, Sheet, Text } from './parts.js';
 import { DESIGNS } from './paper/designs.js';
 import { Pages } from './paper/pages.js';
 import { problemWith, useForm, useOffice } from './store.js';
@@ -47,7 +47,7 @@ export function Setup() {
   const hasChanges = Object.keys(changed).length > 0;
   const save = async () =>
     (await act(rules.settings, changed)) &&
-    say('Saved. New papers use it, sent papers stay the same');
+    say('Saved. New papers use it, finished papers stay the same');
   const now = (change) => act(rules.settings, change);
 
   return html`<div class="page setup">
@@ -72,13 +72,13 @@ export function Setup() {
     </section>
     <section><h2>Money and words</h2>
       <div class="two"><${Decimal} label="Tax, %" value=${form.rate}
-        onInput=${(n) => set('rate')(Math.min(100, n))} hint="0 if you add no tax." />
+        onInput=${set('rate')} most=${100} hint="0 if you add no tax." />
         <${Text} label="Name of the tax" value=${form.taxName} onInput=${set('taxName')} /></div>
       <div class="two"><div class="field"><span>Days to pay</span>
         <${Pick} label="Days to pay" value=${form.terms} onPick=${set('terms')}
         options=${Object.entries(rules.TERMS).map(([d, t]) => [Number(d), t])} /></div>
-        <${Decimal} label="A price is good for, days" value=${form.validDays}
-          onInput=${(n) => set('validDays')(Math.min(365, Math.round(n)))} /></div>
+        <${Money} label="A price is good for, days" value=${form.validDays} most=${365}
+          onInput=${set('validDays')} /></div>
       <${Text} label="Terms on a quotation" value=${form.quoteNote} onInput=${set('quoteNote')}
         lines="5" maxlength="1500" />
       <${Text} label="Note on an invoice" value=${form.invoiceNote} onInput=${set('invoiceNote')}
@@ -199,8 +199,7 @@ function SkipSheet({ book, today, onClose, onDone }) {
     <${Select} label="Paper" value=${series} onChange=${setSeries}
       options=${Object.entries(SERIES).map(([id, [name]]) => [id, name])} />
     <p class="quiet">The next one would be ${nextNumber(book, series, today).no}.</p>
-    <${Decimal} label="Start from" value=${next || ''} onInput=${(n) => setNext(Math.floor(n))}
-      maxlength="5" />
+    <${Money} label="Start from" value=${next} onInput=${setNext} most=${99999} />
     <${Text} label="Why?" value=${reason} onInput=${setReason} placeholder="Our paper book ended at 119" />
     <${Main} missing=${busy ? '' : problemWith(rules.skipNumbers, book, input)} busy=${busy}
       onClick=${async () => (await send(input)) && onDone()}>Use this number<//>
@@ -213,7 +212,6 @@ function Backup() {
   const [asking, setAsking] = useState(false);
 
   async function save() {
-    await act(rules.backup, {});
     const link = document.createElement('a');
     link.href = URL.createObjectURL(
       new Blob([toBackup(await log.everything())], { type: 'application/json' }),
@@ -221,6 +219,8 @@ function Backup() {
     link.download = `${book.settings.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${dayOf()}.json`;
     link.click();
     URL.revokeObjectURL(link.href);
+    // The browser does not tell me if the file was really kept, so the date is only of the download.
+    await act(rules.backup, {});
   }
   async function choose(event) {
     const [picked] = event.target.files;
@@ -243,7 +243,7 @@ function Backup() {
     }
   }
   return html`<section><h2>Backup</h2>
-    <p>${book.backupAt ? `Last backup: ${longDate(dayOf(new Date(book.backupAt)))}.` : 'No backup yet.'} Everything lives in this browser, so save a file every week and keep it on another device.</p>
+    <p>${book.backupAt ? `You last downloaded a backup on ${longDate(dayOf(new Date(book.backupAt)))}. Look in your downloads that it is there.` : 'No backup yet.'} Everything lives in this browser, so save a file every week and keep it on another device.</p>
     <div class="side-by-side"><button class="second" onClick=${save}>Save a backup</button>
       <label class="second file">Bring back a backup<input type="file" accept="application/json,.json"
         onChange=${choose} /></label></div>

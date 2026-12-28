@@ -1,5 +1,6 @@
 import { addDays, daysBetween, mondayOf, dayInMonth, addMonths, monthOf } from './dates.js';
 import { pricePaper, sum } from './money.js';
+import { monthsDue } from './rules/invoices.js';
 import { creditOf, latest, leftToInvoice, openInvoices, openOf, quoteStatus } from './state.js';
 
 export const LATE = ['Not late', '1 to 30 days', '31 to 60', '61 to 90', 'Over 90'];
@@ -94,8 +95,8 @@ export function statement(book, client, from, to) {
     start,
     rows,
     end: balance,
-    asked: sum(rows, (r) => Math.max(0, r.amount)),
-    paid: sum(rows, (r) => Math.max(0, -r.amount)),
+    added: sum(rows, (r) => Math.max(0, r.amount)),
+    takenOff: sum(rows, (r) => Math.max(0, -r.amount)),
   };
 }
 
@@ -150,23 +151,24 @@ export function expected(book, today, count = 8) {
 }
 
 function monthlyAhead(book, today, end) {
-  return Object.values(book.repeats)
-    .filter((plan) => !plan.stopped)
-    .flatMap((plan) => {
-      const amount = pricePaper(plan).total;
-      const ahead = [];
+  return Object.values(book.repeats).flatMap((plan) => {
+    const amount = pricePaper(plan).total;
+    // A month that nobody invoiced yet is still money. If it is made today, it is due after the usual days.
+    const days = monthsDue(plan, today).map(() => today);
+    if (!plan.stopped) {
       for (let i = 0; i < 4; i += 1) {
         const month = addMonths(monthOf(today), i);
         const day = dayInMonth(month, plan.day);
-        if (month >= plan.from && !plan.done[month] && !plan.skipped[month] && day <= end) {
-          ahead.push({ due: addDays(day < today ? today : day, plan.terms), amount });
-        }
+        const isOpen = month >= plan.from && !plan.done[month] && !plan.skipped[month];
+        if (isOpen && day > today && day <= end) days.push(day);
       }
-      return ahead;
-    });
+    }
+    return days.map((day) => ({ due: addDays(day, plan.terms), amount }));
+  });
 }
 
-// Profit without tax. A job counts only when every line has its cost, so a missing cost never looks like profit.
+// An estimate, without tax: what was agreed minus what it should cost. Accepted orders count from the day
+// of the yes, even when no work is done yet, and invoices that were cancelled do not count. A job counts only when every line has its cost, so a missing cost never looks like profit.
 export function profit(book, from, to) {
   const inside = ({ date }) => date >= from && date <= to;
   const orders = [...book.orders.values()].filter(inside).map((order) => {

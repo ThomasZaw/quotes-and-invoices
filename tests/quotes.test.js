@@ -79,9 +79,12 @@ test('the ticked options become part of the order', () => {
 test('a lost quotation can come back as a new version', () => {
   const { book, run, draft } = smallOffice();
   const quote = run(rules.quote, draft('quote', { sections: [section(line(1000))] }));
-  refuses(() => run(rules.decline, { quote, reason: ' ', date: DAY }), /reason/);
-  run(rules.decline, { quote, reason: 'Too expensive', date: DAY });
-  refuses(() => run(rules.decline, { quote, reason: 'Again', date: DAY }), /already closed/);
+  refuses(() => run(rules.decline, { quote, version: 1, reason: ' ', date: DAY }), /reason/);
+  run(rules.decline, { quote, version: 1, reason: 'Too expensive', date: DAY });
+  refuses(
+    () => run(rules.decline, { quote, version: 1, reason: 'Again', date: DAY }),
+    /already closed/,
+  );
   run(rules.quote, draft('quote', { quote, after: 1, sections: [section(line(800))] }));
   assert.equal(book.quotes.get(quote).status, 'sent');
 });

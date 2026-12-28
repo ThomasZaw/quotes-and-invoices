@@ -1,5 +1,5 @@
 // Every kind of paper has its own row of numbers, and the row starts again each year.
-// A number is only given when a paper is sent, so a deleted draft never leaves a hole.
+// A number is only given when a paper is finished, so a deleted draft never leaves a hole.
 
 export const SERIES = {
   quote: ['Quotations', 'Q'],
@@ -21,9 +21,17 @@ export function nextNumber(book, series, date) {
   return { series, year, count, no };
 }
 
+// Old letters stay with their kind of paper. If receipts took over INV, there would be two INV-2026-001.
+export const usedBy = (book, letters) =>
+  Object.keys(book.numbers)
+    .filter((key) => book.numbers[key].used.some(({ no }) => no.startsWith(`${letters}-`)))
+    .map((key) => key.slice(0, -5));
+
 export function claimNumber(book, { series, year, count, no }, id) {
   const row = rowOf(book, series, year);
   if (count !== row.last + 1) throw new Error(`Number ${no} is out of order.`);
+  if (book.issued.has(no)) throw new Error(`Number ${no} was already used.`);
+  book.issued.add(no);
   row.used.push({ count, no, id });
   row.last = count;
   book.numbers[`${series}-${year}`] = row;

@@ -1,12 +1,14 @@
 import { html, useState } from '../vendor/preact-htm.js';
-import { addMonths, longDate, monthOf } from '../engine/dates.js';
+import { longDate, startOf } from '../engine/dates.js';
 import { format } from '../engine/money.js';
 import { SERIES } from '../engine/numbers.js';
+import { changePaper, creditPaper } from '../engine/paper.js';
 import { ageing, expected, profit, wonAndLost } from '../engine/reports.js';
 import { latest } from '../engine/state.js';
 import { AgeBar, AgeTable } from './age.js';
 import { useWide } from './editor.js';
-import { cx, Empty, Ks, many, Pick, Rolling, Select } from './parts.js';
+import { cx, Empty, Ks, many, Pick, Rolling, Search, Select } from './parts.js';
+import { PaperSheet, ReceiptSheet } from './pay.js';
 import { useOffice } from './store.js';
 import { Weeks } from './today.js';
 
@@ -36,18 +38,18 @@ export function Reports({ id }) {
 
 function usePeriod() {
   const { today } = useOffice();
-  const month = monthOf(today);
-  const [from, setFrom] = useState(`${addMonths(month, -5)}-01`);
+  // The number of months, not a date, so the period moves on when the month ends.
+  const [months, setMonths] = useState(6);
   const options = [
-    [`${month}-01`, 'This month'],
-    [`${addMonths(month, -2)}-01`, '3 months'],
-    [`${addMonths(month, -5)}-01`, '6 months'],
-    [`${addMonths(month, -11)}-01`, '12 months'],
+    [1, 'This month'],
+    [3, '3 months'],
+    [6, '6 months'],
+    [12, '12 months'],
   ];
   return {
-    from,
+    from: startOf(today, months),
     to: today,
-    picker: html`<${Pick} small label="Time" value=${from} onPick=${setFrom} options=${options} />`,
+    picker: html`<${Pick} small label="Time" value=${months} onPick=${setMonths} options=${options} />`,
   };
 }
 
@@ -83,7 +85,7 @@ function Expected() {
   return html`<section class="report">
     <p class="figure"><${Rolling} of=${soon} /></p>
     <p class="quiet">
-      Due in the next eight weeks, if everybody pays on the last day. The lighter part is monthly invoices that are not made yet.</p>
+      Due in the next eight weeks, if everybody pays on the last day. The lighter part is monthly invoices that are not made yet, older months too.</p>
     <${Weeks} plan=${plan} />
     <dl class="facts-row">
       <div><dt>Late, not counted above</dt><dd><${Ks} of=${plan.late} /></dd></div>
@@ -129,6 +131,7 @@ function Profit() {
   const percent = (part, whole) => (whole > 0 ? `${Math.round((part / whole) * 100)}%` : '');
   return html`<section class="report">${picker}
     <p class="figure"><${Rolling} of=${made} /></p>
+    <p>Estimated gross profit on accepted jobs and direct invoices. It counts the whole job from the day of the yes, also when the work or the invoice is not finished.</p>
     <p class="quiet">
       ${format(sales)} Ks of work without tax, minus ${format(cost)} Ks of cost. ${percent(made, sales) && `You keep ${percent(made, sales)}.`}</p>
     ${unknown.length > 0 && html`<p
@@ -153,23 +156,69 @@ function Profit() {
   </section>`;
 }
 
-// Every number that was given, so nobody has to wonder where number 14 went.
+const KINDS = Object.keys(SERIES);
+
+// Every number that was given, so nobody has to wonder where number 14 went. Each one opens its paper.
 function Numbers() {
-  const { book } = useOffice();
-  const rows = Object.entries(book.numbers).map(([key, row]) => ({
-    key,
-    name: SERIES[key.slice(0, -5)][0],
-    year: key.slice(-4),
-    ...row,
-  }));
+  const { book, go } = useOffice();
+  const [find, setFind] = useState('');
+  const [open, setOpen] = useState(null);
+  const wanted = find.trim().toLowerCase();
+  const rows = Object.entries(book.numbers)
+    .map(([key, row]) => ({ key, series: key.slice(0, -5), year: key.slice(-4), ...row }))
+    .sort((a, b) => b.year - a.year || KINDS.indexOf(a.series) - KINDS.indexOf(b.series))
+    .map((row) => ({
+      ...row,
+      papers: row.used
+        .map((used) => ({ ...used, ...paperOf(book, row.series, used.id) }))
+        .filter((paper) => `${paper.no} ${paper.name}`.toLowerCase().includes(wanted))
+        .reverse(),
+    }));
+  const show = (series, { id }) =>
+    ({ quote: () => go('quotes', id), order: () => go('orders', id), invoice: () => go('invoices', id) }[
+      series
+    ] ?? (() => setOpen({ series, id })))();
   return html`<section class="report">
-    <p>Every paper gets the next number when it is sent. A number is never used twice, and a skipped number needs a reason.</p>
-    <ul class="plain-list">${rows.map(
-      (row) => html`<li key=${row.key}><span>${row.name} ${row.year}
-      <small>${row.used[0]?.no} to ${row.used.at(-1)?.no}, ${many(row.used.length, 'paper')}${row.gaps.length ? '' : ', none missing'}</small>
-      ${row.gaps.map((gap) => html`<small
-        class="warn">${gap.from} to ${gap.to} skipped: ${gap.reason}</small>`)}</span>
-        <b>${row.last}</b></li>`,
-    )}</ul>
+    <p>Every paper gets the next number when it is finished. A number is never used twice, and a skipped number needs a reason.</p>
+    <${Search} label="Number or client" value=${find} onInput=${setFind} />
+    ${rows.map(
+      (row) =>
+        (row.papers.length > 0 || !wanted) &&
+        html`<details class="numbers" key=${row.key} open=${Boolean(wanted)}>
+      <summary><span>${SERIES[row.series][0]} ${row.year}
+        <small>${many(row.used.length, 'paper')}, the last number is ${row.last}${row.gaps.length ? '' : ', none missing'}</small></span></summary>
+      ${row.gaps.map((gap) => html`<p class="warn">${gap.from} to ${gap.to} skipped: ${gap.reason}</p>`)}
+      <ul class="list">${row.papers.map(
+        (paper) => html`<li key=${paper.id}><button class="item" onClick=${() => show(row.series, paper)}>
+        <span class="item-main"><b>${paper.no}</b><small>${paper.name}, ${longDate(paper.date)}</small></span>
+        <span class="item-side"><${Ks} of=${paper.amount} /></span></button></li>`,
+      )}</ul></details>`,
+    )}
+    ${open?.series === 'receipt' && html`<${ReceiptSheet} id=${open.id} onClose=${() => setOpen(null)} />`}
+    ${open && open.series !== 'receipt' && html`<${OtherSheet} ...${open} onClose=${() => setOpen(null)} />`}
   </section>`;
+}
+
+const SHELVES = {
+  quote: 'quotes',
+  order: 'orders',
+  change: 'changes',
+  invoice: 'invoices',
+  credit: 'credits',
+  receipt: 'payments',
+};
+
+function paperOf(book, series, id) {
+  const paper = book[SHELVES[series]].get(id);
+  const { date, total, amount } = series === 'quote' ? latest(paper) : paper;
+  return { name: book.clients[paper.client].name, date, amount: total ?? amount };
+}
+
+// Change orders and credit notes have no page of their own.
+function OtherSheet({ series, id, onClose }) {
+  const { book } = useOffice();
+  const record = book[SHELVES[series]].get(id);
+  const paper = series === 'change' ? changePaper(record) : creditPaper(record);
+  return html`<${PaperSheet} title=${record.no} paper=${paper} logo=${book.logos[record.from.logo]}
+    onClose=${onClose} />`;
 }

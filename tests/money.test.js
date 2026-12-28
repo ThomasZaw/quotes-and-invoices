@@ -7,7 +7,7 @@ import {
   percentOf,
   pricePaper,
   share,
-  shareOldestFirst,
+  shareInOrder,
   sum,
   taxOn,
   worth,
@@ -95,14 +95,14 @@ test('a payment goes to the oldest invoice first', () => {
     { id: 'old', open: 300 },
     { id: 'new', open: 500 },
   ];
-  assert.deepEqual(shareOldestFirst(400, invoices), {
+  assert.deepEqual(shareInOrder(400, invoices), {
     shares: [
       { invoice: 'old', amount: 300 },
       { invoice: 'new', amount: 100 },
     ],
     left: 0,
   });
-  assert.equal(shareOldestFirst(1000, invoices).left, 200);
+  assert.equal(shareInOrder(1000, invoices).left, 200);
 });
 
 test('amounts in words', () => {

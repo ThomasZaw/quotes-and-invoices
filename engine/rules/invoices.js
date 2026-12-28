@@ -1,6 +1,6 @@
 import { addDays, addMonths, dayInMonth, monthName } from '../dates.js';
 import { entries } from '../ledger.js';
-import { isMoney, partOf, percentOf, pricePaper } from '../money.js';
+import { isMoney, partOf, percentOf, pricePaper, sum } from '../money.js';
 import { nextNumber } from '../numbers.js';
 import { leftToInvoice, openOf } from '../state.js';
 import {
@@ -9,6 +9,7 @@ import {
   cleanSections,
   mustClient,
   mustDate,
+  mustPast,
   mustPercent,
   stop,
 } from './check.js';
@@ -18,7 +19,7 @@ import { TERMS } from './setup.js';
 const mustTerms = (days) => (TERMS[days] ? Number(days) : stop('Choose 1, 7 or 30 days to pay.'));
 
 function invoiceRecord(book, draft, money, more) {
-  const date = mustDate(draft.date);
+  const date = mustPast(book, draft.date);
   const days = mustTerms(draft.terms);
   if (!money.total) stop('The total is 0. Write a price first.');
   const number = nextNumber(book, 'invoice', date);
@@ -63,10 +64,11 @@ function taxFor(order, amount) {
   return Math.max(0, Math.min(upToHere - order.billedTax, amount));
 }
 
+// A percent or an amount, never both. Even an empty percent field counts as a percent.
 export function amountFor(order, { kind, percent, amount }) {
   const left = leftToInvoice(order);
   if (kind === 'final') return left;
-  if (percent) return percentOf(order.total, mustPercent(percent, 'The part'));
+  if (percent != null) return percentOf(order.total, mustPercent(percent, 'The part'));
   return isMoney(amount) ? amount : stop('Check the amount.');
 }
 
@@ -92,7 +94,7 @@ export function orderInvoice(book, input) {
     before,
     left: left - total,
     percent: input.kind !== 'final' && input.percent ? input.percent : null,
-    ...(showsLines && { lines: linesNow(order), base: order.base, tax: order.tax }),
+    ...(showsLines && { ...workNow(order), base: order.base, tax: order.tax }),
   };
   const label = clean(input.label, 80) || NAMES[input.kind];
   const draft = { title: order.title, ...input, client: order.client };
@@ -108,6 +110,14 @@ export function orderInvoice(book, input) {
       part,
     },
   );
+}
+
+// The work as it is now. A credit note can lower the price without changing a line,
+// so the paper must name that note, or its lines and its total would not agree.
+function workNow(order) {
+  const lines = linesNow(order);
+  const lower = sum(lines, (line) => line.total) - order.base;
+  return { lines, ...(lower && { cut: { notes: [...order.cuts], amount: lower } }) };
 }
 
 const linesNow = (order) =>
@@ -135,7 +145,7 @@ export function creditNote(book, input) {
   if (!MEANINGS.includes(input.meaning)) stop('Say if you will invoice this again.');
   const reason =
     clean(input.reason, 200) || stop('Write the reason. It is printed on the credit note.');
-  const date = mustDate(input.date);
+  const date = mustPast(book, input.date);
   if (date < invoice.date) stop('A credit note cannot be older than its invoice.');
 
   const tax = partOf(invoice.tax, invoice.total, invoice.credited, total);
@@ -168,6 +178,9 @@ export function creditNote(book, input) {
 export function repeat(book, draft) {
   mustClient(book, draft.client);
   const old = draft.repeat && (book.repeats[draft.repeat] ?? stop('This monthly invoice is gone.'));
+  if (old?.stopped) stop('This monthly invoice was stopped. Start a new one.');
+  if (old && old.version !== draft.after)
+    stop('This monthly invoice was changed in another window. Open it again.');
   const { day, from } = draft;
   if (!Number.isInteger(day) || day < 1 || day > 31) stop('Choose a day from 1 to 31.');
   mustDate(`${from}-01`, 'first month');
@@ -196,7 +209,7 @@ const mustRepeat = (book, id) => book.repeats[id] ?? stop('This monthly invoice 
 
 export function stopRepeat(book, { repeat: id, date }) {
   if (mustRepeat(book, id).stopped) stop('This is already stopped.');
-  return { type: 'repeatStop', data: { repeat: id, date: mustDate(date) } };
+  return { type: 'repeatStop', data: { repeat: id, date: mustPast(book, date) } };
 }
 
 function mustBeFree(plan, month, date) {
@@ -232,7 +245,7 @@ export function issueRepeat(book, { repeat: id, month, date }) {
   const plan = mustRepeat(book, id);
   if (plan.stopped && dayInMonth(month, plan.day) > plan.stopped)
     stop('This monthly invoice was stopped.');
-  mustBeFree(plan, month, mustDate(date));
+  mustBeFree(plan, month, mustPast(book, date));
   const draft = { ...inMonth(plan, month), date };
   const { sections, off, rate } = draft;
   const more = { kind: 'monthly', sections, off, rate, repeat: { id, month } };

@@ -25,3 +25,5 @@ ul:is(:hover, :focus-within) li:nth-child(1):not(:hover, :focus-within) img { tr
   li img { position: static; width: 84px; margin: 14px 0; box-shadow: 0 2px 8px #1c2a5e33; transform: none !important; }
 }
 @media (prefers-reduced-motion: reduce) { img { transition: none; } }
+.own { margin-top: 22px; }
+.own a { display: inline; padding: 12px 0; text-decoration: underline; text-underline-offset: 4px; }

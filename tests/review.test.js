@@ -1,0 +1,530 @@
+import { disk } from './fakebrowser.js';
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { autosave, edited } from '../engine/autosave.js';
+import { fromBackup, toBackup } from '../engine/backup.js';
+import { addDays, addMonths, monthOf, startOf, untilMidnight } from '../engine/dates.js';
+import { newDraft, readDraft, repeatOf } from '../engine/drafts.js';
+import { OLD_FORM, openOffice } from '../engine/log.js';
+import { sum } from '../engine/money.js';
+import { paginate, shorter } from '../engine/pages.js';
+import { invoicePaper, receiptPaper, statementPaper } from '../engine/paper.js';
+import { readNumber } from '../engine/readnumber.js';
+import { reminderText, toneFor } from '../engine/remind.js';
+import { expected, profit, statement } from '../engine/reports.js';
+import * as rules from '../engine/rules/index.js';
+import {
+  checkBook,
+  creditOf,
+  emptyBook,
+  lastMoney,
+  latest,
+  openInvoices,
+  owedBy,
+  reminderFor,
+} from '../engine/state.js';
+import { buildSample } from '../samples/build.js';
+import { COMPANIES } from '../samples/companies.js';
+import { DAY, line, refuses, section, smallOffice } from './helpers.js';
+
+// One test for each mistake that a second reviewer found. Every test fails without its fix.
+
+// ---- Backup
+
+function backupOf(change) {
+  const { records, draft, sell, run } = smallOffice();
+  const invoice = sell(1000);
+  run(rules.creditNote, { invoice, amount: 100, reason: 'x', meaning: 'again', date: DAY });
+  const file = {
+    records: structuredClone(records),
+    drafts: [{ ...draft('quote', { sections: [section(line(5))] }), at: 1 }],
+  };
+  change(file, file.records.find((record) => record.type === 'invoice').data);
+  return () => fromBackup(toBackup(file));
+}
+
+test('a backup with a changed price, reference, date or id is refused', () => {
+  assert.equal(backupOf(() => {})().records.length, 5);
+  const wrong = {
+    price: (file, invoice) => (invoice.sections[0].lines[0].price = 9000),
+    'paper name': (file, invoice) => (invoice.to.name = 'Another client'),
+    client: (file, invoice) => (invoice.client = 'nobody'),
+    date: (file, invoice) => (invoice.due = '2026-02-31'),
+    settings: ({ records }) => (records[0].data.validDays = 'soon'),
+    id: ({ records }) => (records[3].id = ''),
+    'same id twice': ({ records }) => (records[4].id = records[3].id),
+    time: ({ records }) => (records[3].at = 'yesterday'),
+    type: ({ records }) => (records[3].type = 'toString'),
+    record: ({ records }) => (records[2] = null),
+  };
+  for (const [name, change] of Object.entries(wrong))
+    assert.throws(backupOf(change), /damaged/, name);
+});
+
+test('a backup with a broken draft is refused, and such a draft does not break a screen', () => {
+  const wrong = [
+    ({ drafts }) => (drafts[0].sections = [{ lines: [null] }]),
+    ({ drafts }) => (drafts[0].sections = [null]),
+    ({ drafts }) => (drafts[0].sections = 'none'),
+    ({ drafts }) => (drafts[0].id = 5),
+    ({ drafts }) => drafts.push(null),
+    (file) => (file.drafts = 'none'),
+  ];
+  for (const change of wrong) assert.throws(backupOf(change), /damaged/);
+  const { book, draft } = smallOffice();
+  const odd = readDraft(book, draft('quote', { sections: [{ lines: [null] }, null] }), DAY);
+  assert.equal(odd.sections[0].lines[0].qty, 1);
+});
+
+test('an office with only a name has every setting the screens need', () => {
+  const { book, run } = smallOffice();
+  assert.ok(Object.keys(rules.DEFAULTS).every((key) => key in emptyBook().settings));
+  refuses(() => run(rules.settings, { validDays: 0 }), /1 to 365/);
+  assert.equal(newDraft('quote', emptyBook().settings, DAY).until, addDays(DAY, 30));
+  const start = { id: 'a', at: Date.now(), ...rules.settings(emptyBook(), { name: 'New' }) };
+  assert.equal(fromBackup(toBackup({ records: [start], drafts: [] })).records.length, 1);
+  assert.equal(book.settings.taxName, 'Commercial tax');
+});
+
+test('all three samples come back from a backup', () => {
+  for (const info of Object.values(COMPANIES)) {
+    const sample = buildSample(info);
+    assert.deepEqual(fromBackup(toBackup(sample)).records.length, sample.records.length);
+  }
+});
+
+// ---- Drafts and two windows. The fake browser never passes messages, so every window is out of date.
+
+let offices = 0;
+async function twoWindows() {
+  const name = `test-${(offices += 1)}`;
+  const one = await openOffice(name);
+  await one.run(rules.settings, { name: 'Test' });
+  await one.run(rules.client, { id: 'a', name: 'Alpha' });
+  const draft = newDraft('invoice', one.book.settings, DAY, {
+    client: 'a',
+    sections: [section(line(100000))],
+  });
+  await one.addDraft(draft);
+  return { one, two: await openOffice(name), id: draft.id, name };
+}
+
+test('two windows can write on one draft and both changes stay', async () => {
+  const { one, two, id } = await twoWindows();
+  await Promise.all([
+    one.changeDraft(id, (draft) => ({ ...draft, title: 'From one' })),
+    two.changeDraft(id, (draft) => ({ ...draft, notes: 'From two' })),
+  ]);
+  const { drafts } = await one.everything();
+  assert.deepEqual([drafts[0].title, drafts[0].notes], ['From one', 'From two']);
+});
+
+test('a finished or deleted draft does not come back from another window', async () => {
+  const { one, two, id } = await twoWindows();
+  const [draft] = one.drafts;
+  await one.run(rules.invoice, draft, id, { draft });
+  assert.equal(await two.changeDraft(id, (old) => ({ ...old, title: 'Late' })), null);
+  assert.equal((await one.everything()).drafts.length, 0);
+
+  const second = await twoWindows();
+  await second.one.dropDraft(second.id);
+  assert.equal(await second.two.changeDraft(second.id, (old) => old), null);
+  const [gone] = second.two.drafts.length ? second.two.drafts : [{ ...draft, id: second.id }];
+  await assert.rejects(second.two.run(rules.invoice, gone, gone.id, { draft: gone }), /changed/);
+});
+
+test('a draft that somebody changed cannot be finished without looking', async () => {
+  const { one, two, id } = await twoWindows();
+  const [old] = two.drafts;
+  await one.changeDraft(id, (draft) => ({ ...draft, title: 'New title' }));
+  await assert.rejects(
+    two.run(rules.invoice, old, id, { draft: old }),
+    /changed in another window/,
+  );
+  await two.run(rules.invoice, two.drafts[0], id, { draft: two.drafts[0] });
+  assert.equal(two.book.invoices.get(id).title, 'New title');
+});
+
+test('saving goes on after the disk was full, and nothing is lost', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const { one, id } = await twoWindows();
+  const states = [];
+  const saver = autosave({
+    write: (change) => one.changeDraft(id, change),
+    onSaved() {},
+    onState: (state) => states.push(state),
+    wait: 5,
+  });
+  disk.full = true;
+  saver.add({ title: 'Written while the disk was full' });
+  await saver.save();
+  assert.equal(states.at(-1), 'failed');
+  assert.ok(saver.isWaiting());
+  disk.full = false;
+  saver.add({ notes: 'Written later' });
+  await saver.save();
+  assert.equal(states.at(-1), 'saved');
+  assert.ok(!saver.isWaiting());
+  const [draft] = (await one.everything()).drafts;
+  assert.deepEqual(
+    [draft.title, draft.notes],
+    ['Written while the disk was full', 'Written later'],
+  );
+
+  disk.full = true;
+  saver.add({ title: 'Nobody writes any more' });
+  await saver.save();
+  disk.full = false;
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  assert.equal((await one.everything()).drafts[0].title, 'Nobody writes any more');
+});
+
+test('a change is made on top of the newest draft, not instead of it', () => {
+  const add = (word) => (draft) => ({ words: [...draft.words, word] });
+  assert.deepEqual([add('a'), add('b')].reduce(edited, { id: 1, words: [] }).words, ['a', 'b']);
+});
+
+test('two windows cannot record the same payment', async () => {
+  const { one, two, id } = await twoWindows();
+  await one.run(rules.invoice, one.drafts[0], id, { draft: one.drafts[0] });
+  const form = { client: 'a', amount: 50000, way: 'bank', date: DAY, ref: 'A1' };
+  const input = { ...form, shares: [{ invoice: id, amount: 50000 }] };
+  const three = await openOffice(`test-${offices}`);
+  const since = { client: 'a', last: lastMoney(three.book, 'a') };
+  await three.run(rules.pay, input, 'first', { since });
+  // A part payment, so the invoice still has room for it and only "since" can see the second one.
+  const again = { ...input, ref: '' };
+  await assert.rejects(two.run(rules.pay, again, 'second', { since }), { message: OLD_FORM });
+  assert.equal(await three.run(rules.pay, input, 'first', { since }), 'first');
+  assert.deepEqual([two.book.accounts.money, owedBy(two.book, 'a')], [50000, 50000]);
+});
+
+test('money without an invoice becomes credit only when somebody says so', () => {
+  const { book, sell, pay } = smallOffice();
+  const id = sell(1000);
+  const shares = [{ invoice: id, amount: 1000 }];
+  refuses(() => pay(1500, shares, { keepRest: false }), /500 Ks that no invoice needs/);
+  pay(1000, shares, { keepRest: false });
+  refuses(() => pay(1000, [], { keepRest: false }), /1,000 Ks that no invoice needs/);
+  assert.equal(creditOf(book, 'a'), 0);
+});
+
+test('one slip number is one payment', () => {
+  const { run, pay } = smallOffice();
+  const first = pay(100, [], { way: 'kbz', ref: 'ab12' });
+  refuses(() => pay(100, [], { way: 'kbz', ref: ' AB12 ' }), /already on receipt R-/);
+  pay(100, [], { way: 'wave', ref: 'ab12' });
+  pay(100, [], { way: 'kbz' });
+  pay(100, [], { way: 'kbz' });
+  run(rules.undoPay, { payment: first, reason: 'Wrong client', date: DAY });
+  pay(100, [], { way: 'kbz', ref: 'ab12' });
+});
+
+// ---- Money rules
+
+const aboutLate = (book, more) => ({
+  client: book.clients.a,
+  settings: book.settings,
+  invoices: openInvoices(book, 'a'),
+  today: DAY,
+  credit: creditOf(book, 'a'),
+  earlier: reminderFor(book, openInvoices(book, 'a')),
+  ...more,
+});
+
+test('a reminder takes off the credit, and nobody is asked for money we already hold', () => {
+  const { book, sell, pay, run } = smallOffice();
+  sell(100000, { date: addDays(DAY, -60) });
+  pay(30000);
+  for (const tone of rules.TONES)
+    assert.match(reminderText(aboutLate(book, { tone })), /credit with us: 30,000[^]*70,000 Ks/);
+  pay(70000);
+  refuses(() => run(rules.remind, { client: 'a', tone: 'firm', date: DAY }), /Use the credit/);
+});
+
+test('the last reminder is a choice, and it names an earlier one only when there was one', () => {
+  assert.equal(toneFor(500), 'firm');
+  const { book, sell, run } = smallOffice();
+  sell(1000, { date: addDays(DAY, -60) });
+  assert.doesNotMatch(reminderText(aboutLate(book, { tone: 'final' })), /wrote/);
+  run(rules.remind, { client: 'a', tone: 'friendly', date: DAY });
+  assert.match(reminderText(aboutLate(book, { tone: 'final' })), /We wrote to you on/);
+});
+
+const totalsAddUp = (paper) => {
+  const rows = sum(paper.body, (row) => row.amount ?? 0);
+  const work = sum(
+    paper.body.filter((row) => row.amount > 0),
+    (row) => row.amount,
+  );
+  const amountOf = (name) => paper.totals.find(([label]) => label.startsWith(name))?.[1];
+  return { rows, work, amountOf };
+};
+
+test('the final invoice explains a price that a credit note made lower', () => {
+  for (const rate of [0, 5]) {
+    const { book, agree, bill, run } = smallOffice({ rate });
+    const id = agree([line(100000)]);
+    const deposit = bill(id, { kind: 'deposit', amount: 40000 });
+    const note = run(rules.creditNote, {
+      invoice: deposit,
+      amount: 10000,
+      reason: 'x',
+      meaning: 'cheaper',
+      date: DAY,
+    });
+    const record = book.invoices.get(bill(id, { kind: 'final' }));
+    const paper = invoicePaper(record);
+    const { work, amountOf } = totalsAddUp(paper);
+    assert.ok(paper.totals.some(([label]) => label.includes(book.credits.get(note).no)));
+    assert.equal(work, amountOf('Work'));
+    const lower = amountOf('Price lowered');
+    const tax = amountOf('Commercial tax') ?? 0;
+    assert.equal(work + lower + tax, amountOf('Agreed total'));
+    assert.equal(amountOf('Agreed total') + amountOf('Less'), paper.grand[1]);
+    // A later credit note must not change this paper.
+    run(rules.creditNote, {
+      invoice: record.id,
+      amount: 100,
+      reason: 'x',
+      meaning: 'cheaper',
+      date: DAY,
+    });
+    assert.deepEqual(invoicePaper(record), paper);
+  }
+});
+
+test('a change order cannot leave tax that no invoice can ask for', () => {
+  const { book, run, draft, agree, bill } = smallOffice({ rate: 5 });
+  const goods = line(1, 100000);
+  const id = agree([goods]);
+  const order = book.orders.get(id);
+  const invoice = bill(id, { kind: 'stage', amount: 104999 });
+  const less = () =>
+    run(
+      rules.change,
+      draft('change', { order: id, sections: [], takes: [{ line: goods.id, qty: 1 }] }),
+    );
+  refuses(less, /tax on the invoices/);
+  run(rules.creditNote, { invoice, amount: 1000, reason: 'x', meaning: 'again', date: DAY });
+  less();
+  bill(id, { kind: 'final' });
+  assert.equal(
+    sum(order.invoices, (i) => i.tax - i.creditedTax),
+    order.tax,
+  );
+  checkBook(book);
+  order.tax += 1;
+  order.base -= 1;
+  assert.throws(() => checkBook(book), /different tax/);
+});
+
+test('letters stay with the first kind of paper that used them', () => {
+  const { run, sell, pay } = smallOffice();
+  sell(100);
+  const letters = { invoice: 'NEW', receipt: 'INV' };
+  refuses(() => run(rules.settings, { letters }), /INV belongs to invoices/);
+  run(rules.settings, { letters: { invoice: 'NEW' } });
+  sell(100);
+  run(rules.settings, { letters: { invoice: 'INV' } });
+  pay(1);
+});
+
+test('nothing that moves money can be from tomorrow', () => {
+  const { run, draft, sell, agree, bill } = smallOffice();
+  const date = addDays(DAY, 1);
+  const quote = run(rules.quote, draft('quote', { date, sections: [section(line(5))] }));
+  const invoice = sell(100);
+  const order = agree([line(100)]);
+  const future = [
+    () => sell(100, { date }),
+    () => bill(order, { kind: 'final', date }),
+    () => run(rules.creditNote, { invoice, amount: 5, reason: 'x', meaning: 'again', date }),
+    () => run(rules.change, draft('change', { order, date, sections: [section(line(5))] })),
+    () => run(rules.accept, { quote, version: 1, date }),
+    () => run(rules.decline, { quote, version: 1, reason: 'x', date }),
+  ];
+  for (const work of future) refuses(work, /in the future/);
+});
+
+test('a percent or an amount, never the other one by accident', () => {
+  const { book, agree } = smallOffice();
+  const order = book.orders.get(agree([line(100000)]));
+  assert.equal(rules.amountFor(order, { kind: 'stage', percent: 0, amount: 25000 }), 0);
+  assert.equal(rules.amountFor(order, { kind: 'stage', percent: 10, amount: 25000 }), 10000);
+  assert.equal(rules.amountFor(order, { kind: 'stage', amount: 25000 }), 25000);
+  refuses(() => rules.amountFor(order, { kind: 'stage', percent: 1.234 }), /between 0 and 100/);
+});
+
+test('typed and pasted numbers are read right or refused with words', () => {
+  const whole = {
+    '45,600': 45600,
+    '45,600.00': 45600,
+    '45,600.00 Ks': 45600,
+    ' 45600 ': 45600,
+    '၁၂၃၄၅': 12345,
+    '၄၅,၆၀၀': 45600,
+    '45,6007': 456007,
+    '1,234,567': 1234567,
+    0: 0,
+  };
+  for (const [text, value] of Object.entries(whole))
+    assert.deepEqual(readNumber(text), { value, wrong: '' }, text);
+  for (const text of [
+    '-5000',
+    '45.600,00',
+    '45,600.50',
+    '12 000',
+    'abc',
+    '1e5',
+    '.',
+    '9999999999999',
+  ])
+    assert.ok(readNumber(text).wrong && readNumber(text).value === 0, text);
+
+  const part = (text, more) => readNumber(text, { decimals: 3, ...more });
+  assert.equal(part('1,000').value, 1000);
+  assert.equal(part('1,000.5').value, 1000.5);
+  assert.equal(part('၁၂.၅').value, 12.5);
+  assert.equal(part('12.').value, 12);
+  for (const text of ['1,5', '1.2345', '1,00', '-1']) assert.ok(part(text).wrong, text);
+  assert.match(part('101', { most: 100 }).wrong, /100 at most/);
+  assert.equal(readNumber('').value, null);
+});
+
+test('taking a payment back says how much comes from invoices and how much from the credit', () => {
+  const { book, sell, pay } = smallOffice();
+  const id = pay(130, [{ invoice: sell(100), amount: 100 }]);
+  const { fromInvoices, fromCredit } = rules.whereIs(book, book.payments.get(id));
+  assert.deepEqual([fromInvoices, fromCredit], [100, 30]);
+});
+
+test('a cost of zero is a cost, and an empty cost is not', () => {
+  const { book, sell } = smallOffice();
+  sell(0, { sections: [section(line(500, 1, { cost: 0 }))] });
+  sell(0, { sections: [section(line(500, 1, { cost: null }))] });
+  const { jobs, unknown, profit: made } = profit(book, DAY, DAY);
+  assert.deepEqual([jobs.length, unknown.length, made], [1, 1, 500]);
+});
+
+// ---- Every month, dates and answers
+
+function monthly(day = 1, months = 2) {
+  const office = smallOffice();
+  const from = addMonths(monthOf(DAY), -months);
+  const plan = { day, from, sections: [section(line(100000))], terms: 7 };
+  const id = office.run(rules.repeat, office.draft('repeat', plan));
+  return { ...office, id, from };
+}
+
+test('months that nobody invoiced yet stay in the expected money', () => {
+  const { book, run, id, from } = monthly();
+  const weekly = () => sum(expected(book, DAY, 2).weeks, (week) => week.monthly);
+  const waiting = rules.monthsDue(book.repeats[id], DAY).length;
+  assert.equal(waiting, 3);
+  const before = weekly();
+  assert.ok(before >= 300000);
+  run(rules.issueRepeat, { repeat: id, month: from, date: DAY });
+  assert.equal(weekly(), before - 100000);
+});
+
+test('a stopped monthly invoice still has its old months, and an old draft cannot start it again', () => {
+  const { book, run, id, from } = monthly();
+  const old = repeatOf(book.repeats[id], book.settings, DAY);
+  run(rules.stopRepeat, { repeat: id, date: DAY });
+  const waiting = () => rules.monthsDue(book.repeats[id], DAY).length;
+  assert.equal(waiting(), 3);
+  assert.equal(
+    sum(expected(book, DAY, 8).weeks, (week) => week.monthly),
+    300000,
+  );
+  refuses(() => run(rules.repeat, old), /was stopped/);
+  run(rules.issueRepeat, { repeat: id, month: from, date: DAY });
+  run(rules.skipRepeat, { repeat: id, month: addMonths(from, 1), reason: 'x', date: DAY });
+  assert.equal(waiting(), 1);
+});
+
+test('two windows cannot both change a monthly invoice', () => {
+  const { book, run, id } = monthly();
+  const [one, two] = [1, 2].map(() => repeatOf(book.repeats[id], book.settings, DAY));
+  run(rules.repeat, one);
+  refuses(() => run(rules.repeat, two), /another window/);
+});
+
+test('the day and the period move on at midnight', () => {
+  assert.equal(untilMidnight(new Date(2026, 11, 31, 23, 59, 0)), 60000);
+  assert.equal(startOf('2026-12-31', 1), '2026-12-01');
+  assert.equal(startOf('2027-01-01', 1), '2027-01-01');
+  assert.equal(startOf('2027-01-01', 6), '2026-08-01');
+  assert.equal(startOf('2028-02-29', 12), '2027-03-01');
+});
+
+test('an answer is only for the version and the quotation that waits', () => {
+  const { book, run, draft } = smallOffice();
+  const date = addDays(DAY, -30);
+  const lines = { date, until: addDays(DAY, -1), sections: [section(line(1000))] };
+  const quote = run(rules.quote, draft('quote', lines));
+  run(rules.quote, draft('quote', { ...lines, quote, after: 1 }));
+  const no = { quote, reason: 'x', date: DAY };
+  refuses(() => run(rules.decline, { ...no, version: 1 }), /Version 2 is the newest/);
+  run(rules.decline, { ...no, version: 2 });
+  refuses(() => run(rules.accept, { quote, version: 2, date: DAY }), /already closed/);
+  assert.equal(latest(book.quotes.get(quote)).version, 2);
+});
+
+// ---- Papers
+
+test('a receipt that was taken back says void', () => {
+  const { book, run, pay } = smallOffice();
+  const payment = pay(100);
+  const paper = () => receiptPaper(book.payments.get(payment), rules.WAYS);
+  assert.ok(!paper().void);
+  run(rules.undoPay, { payment, reason: 'Wrong client', date: DAY });
+  assert.match(paper().void, /taken back/);
+});
+
+test('a statement does not call a credit note a payment', () => {
+  const { book, sell, run } = smallOffice();
+  const invoice = sell(100000);
+  run(rules.creditNote, { invoice, amount: 20000, reason: 'x', meaning: 'cheaper', date: DAY });
+  const sheet = statement(book, 'a', DAY, DAY);
+  assert.deepEqual([sheet.added, sheet.takenOff, sheet.end], [100000, 20000, 80000]);
+  const { settings: from } = book;
+  const paper = statementPaper({ from, first: DAY, last: DAY, sheet, groups: [], credit: 0 });
+  assert.deepEqual(paper.heads.slice(2), ['Added', 'Taken off', 'Balance']);
+});
+
+test('sixty earlier invoices become rows, so they can go on over many pages', () => {
+  const { book, agree, bill } = smallOffice({ rate: 5 });
+  const id = agree([line(1000000)]);
+  for (let i = 0; i < 60; i += 1) bill(id, { kind: 'stage', amount: 10000, label: `Part ${i}` });
+  const paper = invoicePaper(book.invoices.get(bill(id, { kind: 'final' })));
+  assert.equal(paper.body.filter((row) => row.amount < 0).length, 60);
+  assert.ok(paper.totals.length <= 5);
+  const { work, amountOf } = totalsAddUp(paper);
+  assert.equal(work, amountOf('Subtotal'));
+  assert.equal(amountOf('Agreed total') + amountOf('Already invoiced'), paper.grand[1]);
+});
+
+test('a very long note is cut between sentences, and no word is lost', () => {
+  const text = 'We come on Monday and look at the wall. '.repeat(75).trim();
+  const parts = shorter(text);
+  assert.ok(parts.every((part) => part.length <= 600 && part.endsWith('.')));
+  assert.equal(parts.join(' '), text);
+  assert.equal(shorter('a'.repeat(1500)).join(''), 'a'.repeat(1500));
+  const rooms = { first: 300, next: 500, head: 20 };
+  assert.ok(
+    paginate(
+      parts.map(() => ({ height: 140 })),
+      rooms,
+    ).length > 1,
+  );
+  const { book, run } = smallOffice();
+  run(rules.settings, { payTo: 'A bank\n'.repeat(40) });
+  assert.equal(book.settings.payTo.split('\n').length, 8);
+});
+
+test('the sample does not charge for tiles and wood on the same floor', () => {
+  const text = JSON.stringify(COMPANIES.site.jobs);
+  assert.match(text, /Wood pattern[^\]]*only the extra price/);
+});

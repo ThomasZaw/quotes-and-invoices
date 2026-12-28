@@ -19,7 +19,7 @@ import {
   Switch,
   Text,
 } from './parts.js';
-import { Pages, printPaper } from './paper/pages.js';
+import { Pages, PrintButton } from './paper/pages.js';
 import { problemWith, useForm, useOffice } from './store.js';
 
 const REASONS = [
@@ -33,7 +33,7 @@ const REASONS = [
 export function useStart() {
   const { log, book, today, go } = useOffice();
   const open = async (draft) => {
-    await log.saveDraft(draft);
+    await log.addDraft(draft);
     go('draft', draft.id);
   };
   return {
@@ -97,7 +97,8 @@ export function Quotes({ id }) {
       key: q.id,
       name: paper.to.name,
       line: `${q.no}, ${paper.title || 'no title'}`,
-      amount: paper.total,
+      // The client may have taken some options too, so a yes shows the order.
+      amount: q.status === 'accepted' ? book.orders.get(q.order).first : paper.total,
       note,
       tone,
       words: `${paper.to.name} ${q.no} ${paper.title}`,
@@ -153,8 +154,7 @@ function QuoteView({ quote }) {
       <button class="round only-phone" onClick=${() => go('quotes')} aria-label="Back to the list">
         <${Icon} name="back" /></button>
       <h2>${quote.no}</h2>
-      <button class="round" onClick=${printPaper} aria-label="Print or save as PDF">
-        <${Icon} name="print" /></button>
+      <${PrintButton} />
     </header>
     <aside class="view-side">
       <p class="figure"><${Rolling} of=${pricePaper(record, chosen).total} /></p>
@@ -196,7 +196,8 @@ function QuoteView({ quote }) {
 function YesSheet({ quote, ticked, onClose }) {
   const { book, today, go, say } = useOffice();
   const { send, busy } = useForm(rules.accept);
-  const paper = latest(quote);
+  // The version the client saw. If another window makes a new one, this form must not say yes to it.
+  const [paper] = useState(latest(quote));
   const [chosen, setChosen] = useState(ticked);
   const [date, setDate] = useState(today);
   const [late, setLate] = useState(false);
@@ -228,14 +229,16 @@ function YesSheet({ quote, ticked, onClose }) {
 }
 
 function NoSheet({ quote, onClose }) {
-  const { today, say } = useOffice();
+  const { book, today, say } = useOffice();
   const { send, busy } = useForm(rules.decline);
+  const [version] = useState(latest(quote).version);
   const [reason, setReason] = useState('');
   const [own, setOwn] = useState('');
   const why = reason === 'Something else' ? own : reason;
+  const input = { quote: quote.id, version, reason: why, date: today };
   const save = async () => {
-    if (!(await send({ quote: quote.id, reason: why, date: today }))) return;
-    say('Closed. You can send a new offer any time');
+    if (!(await send(input))) return;
+    say('Closed. You can make a new offer any time');
     onClose();
   };
   return html`<${Sheet} title="What did they say?" onClose=${onClose}>
@@ -243,7 +246,7 @@ function NoSheet({ quote, onClose }) {
       options=${REASONS.map((text) => [text, text])} />
     ${reason === 'Something else' && html`<${Text} label="Reason" value=${own}
       onInput=${setOwn} autofocus maxlength="160" />`}
-    <${Main} missing=${why.trim() ? '' : 'Choose a reason. It helps you with the next price.'}
+    <${Main} missing=${busy ? '' : problemWith(rules.decline, book, input)}
       busy=${busy} onClick=${save}>Close this quotation<//>
   <//>`;
 }

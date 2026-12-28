@@ -147,14 +147,14 @@ test('a credit note on an order either frees the amount or lowers the price', ()
   checkBook(book);
 });
 
-test('a payment typed by mistake can be taken back, but not after its money was used', () => {
+test('a payment typed by mistake can be taken back, while the client has enough credit', () => {
   const { book, sell, pay, run } = smallOffice();
   const [one, two] = [sell(1000), sell(500)];
   const payment = pay(1300, [{ invoice: one, amount: 1000 }]);
   run(rules.useCredit, { client: 'a', date: DAY, shares: [{ invoice: two, amount: 300 }] });
   refuses(
     () => run(rules.undoPay, { payment, reason: 'Wrong client', date: DAY }),
-    /used as credit/,
+    /not have enough credit/,
   );
   pay(300);
   run(rules.undoPay, { payment, reason: 'Wrong client', date: DAY });
@@ -179,7 +179,10 @@ test('a monthly invoice is made once for each month', () => {
   refuses(() => issue(addMonths(monthOf(DAY), 1)), /too early/);
   run(rules.skipRepeat, { repeat: id, month: addMonths(from, 1), reason: 'Closed', date: DAY });
   refuses(() => issue(addMonths(from, 1)), /skip/);
-  run(rules.repeat, draft('repeat', { repeat: id, day: 1, from, sections: lines, terms: 30 }));
+  run(
+    rules.repeat,
+    draft('repeat', { repeat: id, after: 1, day: 1, from, sections: lines, terms: 30 }),
+  );
   assert.deepEqual(rules.monthsDue(plan(), DAY), [monthOf(DAY)]);
   run(rules.stopRepeat, { repeat: id, date: `${from}-15` });
   assert.deepEqual(rules.monthsDue(plan(), DAY), []);

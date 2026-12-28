@@ -9,15 +9,15 @@ import {
 import { ClientPicker } from './clientpick.js';
 import { linesOf, ruleOf, useDraft, useDraftPaper } from './draft.js';
 import { Inspector } from './inspector.js';
-import { Icon, isCalm, Main, Pick } from './parts.js';
+import { cx, Icon, isCalm, Main, Pick } from './parts.js';
 import { Pages, printPaper } from './paper/pages.js';
 import { PhoneForm } from './phoneform.js';
 import { Suggest } from './suggest.js';
 import { problemWith, useOffice } from './store.js';
 
 const KINDS = {
-  quote: ['quotes', 'Send quotation', 'Quotation sent'],
-  invoice: ['invoices', 'Send invoice', 'Invoice sent'],
+  quote: ['quotes', 'Make the quotation', 'It is ready. Print it or save it as PDF, then give it to your client'],
+  invoice: ['invoices', 'Make the invoice', 'It is ready. Print it or save it as PDF, then give it to your client'],
   change: ['orders', 'Client agreed, save it', 'Change order saved'],
   repeat: ['invoices', 'Save monthly invoice', 'Saved. It waits for you every month'],
 };
@@ -27,6 +27,7 @@ const NAMES = {
   change: 'Change order',
   repeat: 'Monthly invoice',
 };
+const SAVING = { saved: 'Draft, saved', saving: 'Saving', failed: 'Not saved yet. Trying again' };
 
 export function useWide(query = '(min-width: 1000px)') {
   const [wide, setWide] = useState(() => matchMedia(query).matches);
@@ -42,7 +43,7 @@ export function useWide(query = '(min-width: 1000px)') {
 
 export function Editor({ id }) {
   const { book, log, go, act, say } = useOffice();
-  const { draft, change, isGone } = useDraft(id);
+  const { draft, change, state, saveNow, finished, isGone } = useDraft(id);
   const paper = useDraftPaper(draft);
   const wide = useWide();
   const [active, setActive] = useState(null);
@@ -53,7 +54,7 @@ export function Editor({ id }) {
   const lines = useMemo(() => linesOf(change), []);
   const focusOn = useFocus(place);
 
-  // The paper was sent or thrown away in another tab.
+  // The paper was finished or thrown away in another tab.
   useEffect(() => {
     if (!isGone || leaving.current) return;
     go(draft && book.seen.has(id) ? KINDS[draft.kind][0] : 'quotes');
@@ -63,13 +64,16 @@ export function Editor({ id }) {
     return html`<div class="page"><p>This draft is gone.</p>
       <button class="second" onClick=${() => go('quotes')}>Back to quotations</button></div>`;
 
-  const [page, sendText, doneText] = KINDS[draft.kind];
+  const [page, makeText, doneText] = KINDS[draft.kind];
   const missing = leaving.current ? '' : problemWith(ruleOf(draft), book, draft);
 
-  async function send() {
+  const leave = () => go(page, draft.kind === 'repeat' ? 'monthly' : '');
+
+  async function make() {
     if (leaving.current) return;
     leaving.current = true;
-    const saved = await act(ruleOf(draft), draft, draft.id, { drop: draft.id });
+    const last = await finished();
+    const saved = await act(ruleOf(last), last, last.id, { draft: last });
     if (!saved) {
       leaving.current = false;
       return;
@@ -81,7 +85,7 @@ export function Editor({ id }) {
       draft.kind === 'change'
         ? draft.order
         : draft.kind === 'repeat'
-          ? ''
+          ? 'monthly'
           : book.quotes.has(draft.quote)
             ? draft.quote
             : saved,
@@ -92,7 +96,7 @@ export function Editor({ id }) {
     leaving.current = true;
     await log.dropDraft(draft.id);
     say('Draft deleted');
-    go(page);
+    leave();
   }
 
   const add = (after) => {
@@ -104,7 +108,9 @@ export function Editor({ id }) {
   // Enter goes on to the next line, like in a table. Shift and Enter opens the description.
   function keys(event, row) {
     if (event.key !== 'Enter' || event.isComposing) return;
-    const field = event.target.dataset.at ?? '';
+    const field = event.target.dataset.at;
+    // Enter on a suggestion or on the option box belongs to that button.
+    if (!field) return;
     if (field.endsWith('-detail')) return;
     event.preventDefault();
     if (event.shiftKey) return focusOn('describe');
@@ -154,9 +160,10 @@ export function Editor({ id }) {
     setTimeout(printPaper, 300);
   };
   const top = html`<header class="desk-top">
-    <button class="round" onClick=${() => go(page)} aria-label="Back"><${Icon} name="back" /></button>
+    <button class="round" onClick=${leave} aria-label="Back"><${Icon} name="back" /></button>
     <h1>${draft.quote ? `${draft.no}, version ${draft.after + 1}` : NAMES[draft.kind]}</h1>
-    <p class="quiet saved">Draft, saved as you write</p>
+    <p class=${cx('saved', state === 'failed' ? 'alert' : 'quiet')} role=${state === 'failed' ? 'alert' : null}>${SAVING[state]}
+      ${state === 'failed' && html`<button class="link" onClick=${saveNow}>Try now</button>`}</p>
     ${
       !wide &&
       html`<${Pick} small label="Show" value=${side} onPick=${setSide} options=${[
@@ -167,7 +174,7 @@ export function Editor({ id }) {
     <button class="round" onClick=${wide ? printPaper : printDraft} aria-label="Print">
       <${Icon} name="print" /></button>
   </header>`;
-  const finish = html`<div class="finish"><${Main} missing=${missing} onClick=${send}>${sendText}<//></div>`;
+  const finish = html`<div class="finish"><${Main} missing=${missing} onClick=${make}>${makeText}<//></div>`;
 
   if (!wide) {
     return html`<div class="desk phone" ref=${place}>${top}
@@ -203,7 +210,7 @@ function useFocus(place) {
   return setWanted;
 }
 
-// The sent paper travels to the place where it can be found again.
+// The finished paper travels to the place where it can be found again.
 async function flyTo(paper, page) {
   const target = document.querySelector(`.menu [data-page=${page}]`);
   if (!paper || !target || isCalm()) return;

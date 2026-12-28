@@ -11,6 +11,7 @@ npm start
 ```
 
 Open http://localhost:8080 and choose an office. Each one has eight months of made-up work in it.
+Or start an empty office with your own name.
 Break anything you like, then use *Setup, Start again with the sample*.
 
 | | |
@@ -23,8 +24,8 @@ Break anything you like, then use *Setup, Start again with the sample*.
 - **Orders:** deposit, stages and final invoice, never more than the client agreed. Extra work needs a change order
 - **Payments:** part payments, one payment for many invoices, credit, credit notes, receipts
 - **Late money:** who owes, how many days, a statement to print, a reminder to copy in three tones
-- **Every month:** repeating invoices that wait until you send them
-- **Reports:** won and lost, money coming by week, profit, and every number that was used
+- **Every month:** repeating invoices that wait until you press the button
+- **Reports:** won and lost, money coming by week, estimated profit, and every number with its paper
 
 ## Five papers
 
@@ -34,7 +35,7 @@ They print on A4. The table head repeats, a row is never cut, and the total neve
 
 ## How it works
 
-Every action is one record in a list, and records are never edited. A sent paper stays as it was; a change makes a new version.
+Every action is one record in a list, and records are never edited. A finished paper stays as it was; a change makes a new version.
 
 ```
 engine/    the rules      check, then make one record
@@ -55,7 +56,7 @@ Start with these three files:
 ## Make it yours
 
 Name, logo, paper, ink, tax, terms and number letters are all in *Setup*. To ship your own office, copy one in `samples/companies.js`.
-A new paper design is a head and a foot in `ui/paper/designs.js` and one block in `styles/papers.css`.
+A new paper design is a head and a foot in `ui/paper/designs.js` and one block in `styles/papers.css`. Add its name to `DESIGNS` in `engine/rules/setup.js`.
 After you add a file, run `node tools/files.js` so it also works offline.
 
 ## Test it
@@ -65,11 +66,12 @@ npm test
 ```
 
 One test does 10,000 random things in an office, then checks that the books still balance.
+`tests/review.test.js` has one test for each mistake that a reviewer found.
 
 ## Know this before a real company uses it
 
-- The data lives in one browser on one computer. Save a backup every week. Two people need a server.
-- There is no password. Anyone who can open the browser can read it.
+- The data lives in one browser on one computer. Save a backup every week. Two windows on that computer are fine, two computers need a server.
+- There is no password and no staff rights. Anyone who can open the browser can read and change it.
 - It sends nothing. You print or save the PDF, and you paste the reminder yourself.
 - In the print window, switch off "Headers and footers" if your browser adds the web address.
 - The tax line is only a percent. It is not tax advice.

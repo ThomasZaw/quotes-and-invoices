@@ -13,6 +13,7 @@ export function Split({
   items,
   id,
   empty,
+  below,
   children,
 }) {
   const { show } = useOffice();
@@ -30,11 +31,12 @@ export function Split({
       <header class="stack-top"><h1>${title}</h1>${tools}</header>
       ${filters && html`<${Pick} small label="Show" value=${filter} onPick=${setFilter}
         options=${filters} />`}
-      ${items.length > 6 && html`<${Search} label="Client, number or title" value=${find}
+      ${(items.length > 6 || find) && html`<${Search} label="Client, number or title" value=${find}
         onInput=${setFind} />`}
       <ul class="list">${shown.map((item) => html`<li key=${item.key}>
         <${Item} item=${item} isOpen=${item.key === id} /></li>`)}</ul>
       ${!shown.length && (wanted ? html`<p class="quiet none">Nothing found for “${find}”.</p>` : empty)}
+      ${below}
     </section>
     <section class="open">${children || html`<${Empty} title="Choose one from the list" />`}</section>
   </div>`;

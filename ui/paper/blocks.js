@@ -1,32 +1,34 @@
 import { html } from '../../vendor/preact-htm.js';
 import { format } from '../../engine/money.js';
+import { shorter } from '../../engine/pages.js';
 import { cx } from '../parts.js';
-import { Write, WriteDecimal, WriteMoney } from './write.js';
+import { Write, WriteNumber } from './write.js';
 
 const money = (amount) => (typeof amount === 'number' ? format(amount) : amount);
 
 export function TableHead({ paper }) {
-  return html`<div class="row t-head">${paper.heads.map((head) => html`<span>${head}</span>`)}</div>`;
+  return html`<div class="row t-head" role="row">
+    ${paper.heads.map((head) => html`<span role="columnheader">${head}</span>`)}</div>`;
 }
 
-// edit is null on a sent paper. While writing it has: line, section, active, choose, keys.
+// edit is null on a finished paper. While writing it has: line, section, active, choose, keys.
 function Line({ row, paper, edit, tick }) {
   const live = edit && !String(row.id).startsWith('take-');
   const change = (key) => (value) => edit.line(row.id, { [key]: value });
   const isOff = row.optional && !row.ticked;
   if (paper.table !== 'items') {
-    return html`<div class="row t-line">
-      <span class="what"><b>${row.text}</b>${row.detail && html`<span
+    return html`<div class="row t-line" role="row">
+      <span class="what" role="cell"><b>${row.text}</b>${row.detail && html`<span
         class="detail">${row.detail}</span>`}</span>
-      ${row.cells.map((cell) => html`<span>${money(cell)}</span>`)}
+      ${row.cells.map((cell) => html`<span role="cell">${money(cell)}</span>`)}
     </div>`;
   }
   return html`<div
     class=${cx('row t-line', isOff && 'not-chosen', live && edit.active === row.id && 'writing')}
-    data-n=${row.n}
-      onFocusIn=${live ? () => edit.choose(row.id) : null}
+    data-n=${row.n} role="row"
+      onfocusin=${live ? () => edit.choose(row.id) : null}
         onKeyDown=${live ? (e) => edit.keys(e, row) : null}>
-    <span class="what">
+    <span class="what" role="cell">
       ${row.optional && html`<${Tick} row=${row} tick=${tick} />`}
       ${
         live
@@ -45,22 +47,22 @@ function Line({ row, paper, edit, tick }) {
       }
       ${live && edit.active === row.id && edit.helper}
     </span>
-    <span class="qty">${
+    <span class="qty" role="cell">${
       live
-        ? html`<${WriteDecimal} at=${`${row.id}-qty`} value=${row.qty} onInput=${change('qty')}
-          label="Quantity" />
+        ? html`<${WriteNumber} at=${`${row.id}-qty`} value=${row.qty} onInput=${change('qty')}
+          label="Quantity" decimals=${3} most=${1000000} />
           <${Write} at=${`${row.id}-unit`} value=${row.unit} onInput=${change('unit')} label="Unit"
             hint="unit" longest="16" />`
         : row.qty != null &&
           html`<span>${row.qty.toLocaleString('en')}</span> ${row.unit && html`<span>${row.unit}</span>`}`
     }</span>
-    <span>${
+    <span role="cell">${
       live
-        ? html`<${WriteMoney} at=${`${row.id}-price`} value=${row.price} onInput=${change('price')}
+        ? html`<${WriteNumber} at=${`${row.id}-price`} value=${row.price} onInput=${change('price')}
           label="Price" />`
         : money(row.price)
     }${row.less && html`<small class="less">${row.less}</small>`}</span>
-    <span class="amount">${money(row.amount)}</span>
+    <span class="amount" role="cell">${money(row.amount)}</span>
   </div>`;
 }
 
@@ -73,17 +75,18 @@ function Tick({ row, tick }) {
 }
 
 function Section({ row, edit }) {
-  return html`<div class="t-section">${
+  return html`<div role="row"><div class="t-section" role="cell" aria-colspan="4">${
     edit
       ? html`<${Write} at=${`${row.id}-title`} value=${row.title}
         onInput=${(title) => edit.section(row.id, { title })} label="Section title" hint="Section title"
         longest="60" />`
       : row.title
-  }</div>`;
+  }</div></div>`;
 }
 
 const Sum = ({ row }) =>
-  html`<div class="t-sum"><span>${row.title || 'Together'}</span><span>${format(row.amount)}</span></div>`;
+  html`<div class="t-sum" role="row"><span role="cell" aria-colspan="3">${row.title || 'Together'}</span>
+    <span role="cell">${format(row.amount)}</span></div>`;
 
 function Totals({ paper }) {
   const [label, amount] = paper.grand;
@@ -138,4 +141,5 @@ export function blocksOf(paper, { edit, tick, skipPay } = {}) {
 }
 
 // "How to pay" stays in one piece. Long terms may continue on the next page.
-const paragraphsOf = (note) => (note.pay ? [note.text] : note.text.split(/\n+/).filter(Boolean));
+const paragraphsOf = (note) =>
+  note.pay ? [note.text] : note.text.split(/\n+/).filter(Boolean).flatMap((text) => shorter(text));

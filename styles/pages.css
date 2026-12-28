@@ -70,6 +70,7 @@
 .view { min-width: 0; grid-template-columns: minmax(0, 1fr); display: grid; gap: 18px; max-width: 794px; margin: 0 auto; }
 .view-top { display: flex; align-items: center; gap: 8px; min-height: 44px; }
 .view-top h2 { margin-right: auto; font-size: 22px; }
+.view-top button { flex: none; }
 .view-side { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 32px; align-items: start; }
 .view-side > :not(.actions, .versions) { grid-column: 1; }
 .view-side .actions { grid-column: 2; grid-row: 1 / span 4; width: 210px; gap: 7px; }
@@ -126,6 +127,7 @@
 .desk-top { grid-column: 1; display: flex; align-items: center; gap: 12px; padding: 14px 24px 10px; }
 .desk-top h1 { font-size: 21px; }
 .desk-top .saved { margin-right: auto; font-size: 15px; }
+.desk-top .saved button { margin-left: 8px; }
 .desk-paper { overflow: auto; padding: 8px 28px 72px; }
 .desk-side input[type=date] { padding: 0 6px 0 10px; font-size: 15px; letter-spacing: -.01em; }
 .desk-side { grid-column: 2; grid-row: 1 / -1; display: grid; grid-template-rows: minmax(0, 1fr) auto; border-left: 1px solid var(--line); background: var(--side, var(--page)); min-height: 0; }
@@ -160,7 +162,8 @@
 .desk.phone { grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); }
 .desk.phone .desk-top { flex-wrap: wrap; padding: 8px 12px; gap: 4px 6px; }
 .desk.phone .desk-top h1 { flex: 1; font-size: 19px; }
-.desk.phone .saved { display: none; }
+.desk.phone .saved:not(.alert) { display: none; }
+.desk.phone .saved { order: 1; width: 100%; }
 .desk.phone .desk-paper { padding: 8px 12px 24px; }
 .desk.phone .finish { padding: 10px 16px; }
 .phone-form { overflow: auto; padding: 8px 16px 32px; display: grid; gap: 18px; align-content: start; width: 100%; max-width: 720px; margin: 0 auto; }
@@ -241,3 +244,12 @@
   .sheet .pick { flex-wrap: wrap; }
   .setup .two, .sheet .two:has(input[type=date]) { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* All numbers: one closed row for each kind of paper and year. */
+.numbers { border-bottom: 1px solid var(--line); }
+.numbers summary { min-height: 56px; padding: 10px 0; display: flex; align-items: center; justify-content: space-between; gap: 16px; cursor: pointer; font-weight: 500; list-style: none; }
+.numbers summary::-webkit-details-marker { display: none; }
+.numbers summary::after { content: ''; width: 9px; height: 9px; margin-right: 6px; border: solid currentColor; border-width: 0 2px 2px 0; rotate: 45deg; transition: rotate .2s var(--ease); }
+.numbers[open] summary::after { rotate: 225deg; }
+.numbers summary small { display: block; color: var(--quiet); font-weight: 400; }
+.numbers > p { padding-bottom: 8px; }

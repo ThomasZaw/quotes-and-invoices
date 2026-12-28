@@ -1,6 +1,6 @@
 import { html, useEffect, useLayoutEffect, useRef, useState } from '../../vendor/preact-htm.js';
 import { paginate } from '../../engine/pages.js';
-import { cx } from '../parts.js';
+import { cx, Icon } from '../parts.js';
 import { blocksOf, TableHead } from './blocks.js';
 import { DESIGNS } from './designs.js';
 
@@ -51,6 +51,7 @@ export function Pages({ paper, logo, edit, tick }) {
 
   const sheet = (inside, key, name) =>
     html`<section class=${cx('a4', name)} key=${key}>${inside}</section>`;
+  const put = (index) => html`<div class="b" key=${blocks[index].key}>${blocks[index].node}</div>`;
   const known = upTo(pages, blocks.length);
   const look = {
     'data-design': paper.design,
@@ -65,10 +66,12 @@ export function Pages({ paper, logo, edit, tick }) {
           html`
         ${i ? html`<${Later} paper=${paper} />` : html`<${Head} paper=${paper} logo=${logo} edit=${edit} />`}
         <div class="p-body">
-          ${page.some((index) => blocks[index].row) && html`<${TableHead} paper=${paper} />`}
-          ${page.map((index) => html`<div class="b" key=${blocks[index].key}>${blocks[index].node}</div>`)}
+          ${page.some((index) => blocks[index].row) && html`<div role="table" aria-label=${paper.heading}>
+            <${TableHead} paper=${paper} />${page.filter((index) => blocks[index].row).map(put)}</div>`}
+          ${page.filter((index) => !blocks[index].row).map(put)}
         </div>
-        <${Foot} paper=${paper} page=${i + 1} pages=${known.length} />`,
+        <${Foot} paper=${paper} page=${i + 1} pages=${known.length} />
+        ${paper.void && html`<p class="void"><strong>Void</strong>${paper.void}</p>`}`,
           i,
           i ? 'later' : 'first',
         ),
@@ -123,6 +126,9 @@ function useKeepFocus(place, pages) {
     field?.setSelectionRange?.(last.current.spot, last.current.spot);
   }, [pages]);
 }
+
+export const PrintButton = () =>
+  html`<button class="second" onClick=${printPaper}><${Icon} name="print" />Print or PDF</button>`;
 
 export async function printPaper() {
   await document.fonts.ready;

@@ -77,12 +77,13 @@ small { font-size: 14px; font-weight: 400; }
 
 .field { display: grid; gap: 6px; align-content: start; min-width: 0; }
 .field > span { font-size: 15px; font-weight: 500; }
-.field > small { color: var(--quiet); }
+.field > small:not(.alert) { color: var(--quiet); }
 .field input, .field textarea, .field select, .section-name { width: 100%; min-width: 0; min-height: 48px; padding: 0 13px; border: 1.5px solid var(--line); border-radius: var(--radius); background: var(--panel); transition: border-color .15s; }
 .field select { appearance: none; padding-right: 38px; background: linear-gradient(45deg, transparent 50%, currentColor 0) no-repeat right 20px center / 6px 6px, linear-gradient(-45deg, transparent 50%, currentColor 0) no-repeat right 14px center / 6px 6px, var(--panel); text-overflow: ellipsis; }
 .field textarea { padding: 11px 13px; line-height: 1.45; resize: vertical; display: block; }
 .field :is(input, textarea, select):hover { border-color: color-mix(in srgb, var(--ink) 45%, transparent); }
 .field ::placeholder { color: color-mix(in srgb, var(--quiet) 85%, transparent); }
+.field input[aria-invalid] { border-color: var(--alert); }
 .field input.number { text-align: right; font-variant-numeric: var(--digits); }
 .field input.big { font: 600 30px/1 var(--head); height: 68px; letter-spacing: -.02em; }
 input[type=date], input[type=month] { font-variant-numeric: var(--digits); color-scheme: var(--scheme, light); }

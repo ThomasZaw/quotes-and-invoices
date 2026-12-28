@@ -1,5 +1,6 @@
 import { Component, html, render, useEffect, useState } from '../vendor/preact-htm.js';
 import { openOffice } from '../engine/log.js';
+import * as rules from '../engine/rules/index.js';
 import { buildSample } from '../samples/build.js';
 import { COMPANIES } from '../samples/companies.js';
 import { Clients } from './clients.js';
@@ -85,10 +86,16 @@ function App() {
 async function start() {
   const root = document.querySelector('#app');
   const wanted = new URLSearchParams(location.search).get('company');
-  const company = COMPANIES[wanted] ? wanted : 'studio';
+  // "own" is a real office: no sample papers, every number starts at 1.
+  const company = COMPANIES[wanted] || wanted === 'own' ? wanted : 'studio';
   try {
     const log = await openOffice(`zx-papers-${company}`);
-    if (log.isEmpty()) await log.replaceWith(buildSample(COMPANIES[company]));
+    if (log.isEmpty()) {
+      if (company === 'own') {
+        await log.run(rules.settings, { name: 'My company' });
+        location.hash = '/setup';
+      } else await log.replaceWith(buildSample(COMPANIES[company]));
+    }
     // Ask the browser not to clean up our records when the disk is full.
     navigator.storage?.persist?.();
     // The look must be there before the first screen, or a dark office flashes white.

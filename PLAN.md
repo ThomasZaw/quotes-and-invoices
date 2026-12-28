@@ -20,10 +20,12 @@
 Everything that happens is one record in a list. **Records are never edited.** Drafts are the only thing that can change, so they have their own drawer.
 
 ```
-press Send -> check the rules -> save one record with a number -> balance, reports and paper change together
+press Make -> check the rules -> save one record with a number -> balance, reports and paper change together
 ```
 
 The id of a form is made when it opens, so a double tap saves once. The paper keeps its own copy of the company and client details.
+
+A backup is not trusted. Every record in it goes through its own rule again, and must come out exactly the same.
 
 ## Money rules
 
@@ -33,8 +35,14 @@ The id of a form is made when it opens, so a double tap saves once. The paper ke
 - The tax of an order is shared over its invoices the same way. The final invoice takes what is left.
 - All invoices of one order together can never be more than the agreed total.
 - Every record that touches money writes entries that add up to zero, or it is not saved.
-- A payment fills the oldest invoice first, and every share can be changed. The rest stays as credit.
-- A number is given when a paper is sent. It is never used twice, and a skipped number needs a reason.
+- A payment fills the invoice with the earliest due date first, and every share can be changed.
+- Money that no invoice needs becomes credit only when you say so. One slip number is one payment.
+- The credit of a client is one pot. Money in it no longer belongs to one receipt.
+- A reminder takes off the credit first. The last reminder is always your choice, never automatic.
+- A change order cannot make the tax lower than what the invoices already asked for.
+- Only a quotation can have a date in the future.
+- A number is given when a paper is finished. It is never used twice, and a skipped number needs a reason.
+- Number letters stay with the first kind of paper that used them.
 
 ### One example in numbers
 
@@ -59,23 +67,29 @@ The id of a form is made when it opens, so a double tap saves once. The paper ke
 
 | Problem | What happens |
 |---|---|
-| The computer stops while sending | The paper is saved whole or not at all. The draft is still there |
-| Two tabs open | Only one can write at a time. It reads the other tab's records first |
-| The price is wrong on a sent invoice | A credit note takes it off. The invoice stays in the list |
+| The computer stops while saving | The paper is saved whole or not at all. The draft is still there |
+| A draft cannot be saved | It says so, keeps your words and tries again every few seconds |
+| Two windows change one draft | Both changes stay. A finished or deleted draft does not come back |
+| Two windows record the same payment | The second one is refused, and you open the form again |
+| The price is wrong on a finished invoice | A credit note takes it off. The invoice stays in the list |
 | A payment was typed for the wrong client | Take it back with a reason. The receipt number stays used |
-| That payment was already used as credit | It says so and refuses, because the other part must be fixed first |
+| Its credit was already used | It can be taken back only while the pot still has enough. The form shows both parts first |
 | The client says yes after the last day | It asks before the old price is used |
-| A backup file is broken | It is checked completely before anything is replaced |
+| A backup file is broken | It is refused, and nothing is replaced |
 | Browser data deleted | Only a backup file brings it back |
 
 ## Done means
 
+The rules are tested by `npm test`. The screens and the PDF pages were checked in Chrome with separate scripts.
+
 - [x] Rules have tests: rounding, sharing, tax, versions, options, change orders, credit, numbers, late groups, monthly dates, backup
-- [x] After 10,000 random actions the books balance and no order is invoiced too much
+- [x] After 10,000 random actions that worked, the books balance and no order is invoiced too much
+- [x] Every rule that the second review changed has a test that fails without the fix
 - [x] A whole day works on screen at 1280 and at 390 px, and the screens match the records after each job
-- [x] Double tap, two tabs, full disk, broken draft, broken backup, reload in the middle, no internet
-- [x] Five designs and all seven papers printed to PDF, with 1 to 60 lines. No row lost, no page too full
+- [x] Double tap, two windows, full disk, midnight, broken draft, broken backup, reload in the middle, no internet
+- [x] Five designs and all seven papers printed to PDF, with 1 to 60 lines, 60 earlier invoices and very long notes. No row lost, no page too full
 - [x] No sideways scroll at 360, 390, 768, 1280 and 1440 px
 - [ ] Printed on a real printer
 - [ ] Used on a real phone, and in Safari and Firefox
-- [ ] A second review by another person
+- [x] A second review of the code, by another AI (Codex)
+- [ ] A review by an accountant

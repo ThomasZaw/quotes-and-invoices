@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from '../vendor/preact-htm.js';
+import { autosave, edited } from '../engine/autosave.js';
 import { newLine, newSection, readDraft } from '../engine/drafts.js';
 import { pricePaper } from '../engine/money.js';
 import { changePaper, invoicePaper, quotePaper } from '../engine/paper.js';
@@ -7,46 +8,61 @@ import { addDays } from '../engine/dates.js';
 import { priceChange } from '../engine/rules/quotes.js';
 import { useOffice } from './store.js';
 
-// The draft on the screen. Every change is saved at once, so closing the browser loses nothing.
+// The draft on the screen. Every change is saved at once, on top of the newest draft in the drawer.
 export function useDraft(id) {
   const { log, book, drafts, today } = useOffice();
   const stored = drafts.find((draft) => draft.id === id);
-  const [draft, setDraft] = useState(() => readDraft(book, stored, today));
-  const waiting = useRef(null);
-  const saving = useRef(false);
-  const mine = useRef(stored?.at);
+  const read = (raw) => readDraft(log.book, raw, today);
+  const [draft, setDraft] = useState(() => read(stored));
+  const [state, setState] = useState('saved');
+  const newest = useRef(draft);
+  const show = (next) => {
+    newest.current = next;
+    setDraft(next);
+  };
+  const [saver] = useState(() =>
+    autosave({
+      write: (change) => log.changeDraft(id, (old) => change(read(old))),
+      onSaved: show,
+      onState: watch(setState, () => saver.isWaiting()),
+    }),
+  );
 
-  async function save() {
-    if (saving.current) return;
-    saving.current = true;
-    while (waiting.current) {
-      const next = { ...waiting.current, at: Date.now() };
-      waiting.current = null;
-      mine.current = next.at;
-      await log.saveDraft(next);
-    }
-    saving.current = false;
-  }
+  const change = (update) => {
+    show(edited(newest.current, update));
+    saver.add(update);
+  };
 
-  const change = (update) =>
-    setDraft((old) => {
-      const next = { ...old, ...(typeof update === 'function' ? update(old) : update) };
-      waiting.current = next;
-      save();
-      return next;
-    });
-
-  // Somebody wrote on this draft in another tab.
+  // Somebody wrote on this draft in another window.
   useEffect(() => {
-    if (!stored || saving.current || waiting.current || stored.at === mine.current) return;
-    mine.current = stored.at;
-    setDraft(readDraft(book, stored, today));
-  }, [stored?.at]);
+    if (stored && draft && stored.at !== draft.at && !saver.isBusy()) show(saver.onTop(read(stored)));
+  }, [stored?.at, draft?.at]);
 
-  return { draft, change, isGone: !stored };
+  // The draft exactly as it is on the screen, after everything is saved.
+  const finished = async () => {
+    await saver.save();
+    return newest.current;
+  };
+  return { draft, change, state, saveNow: saver.save, finished, isGone: !stored };
+}
+
+// Tells the screen how the saving goes. A fast save says nothing, or the word would blink with every letter.
+// The browser asks before it closes a page with a change that is not on the disk. That stays on when the
+// editor closes, because the saver goes on trying too.
+function watch(setState, isWaiting) {
+  const warn = (event) => isWaiting() && event.preventDefault();
+  let slow;
+  return (state) => {
+    clearTimeout(slow);
+    if (state === 'saving') slow = setTimeout(() => setState(state), 400);
+    else setState(state);
+    if (state === 'saved') removeEventListener('beforeunload', warn);
+    else addEventListener('beforeunload', warn);
+  };
 }
 
 // All the changes a person can make to the lines, for the paper and for the phone.
+// A change runs twice, on the screen and on the stored draft, so new ids are made before it.
 export function linesOf(change) {
   const each = (work) => change(({ sections }) => ({ sections: work(sections) }));
   const inSection = (id, work) =>
@@ -85,6 +101,7 @@ export function linesOf(change) {
     dropSection: (id) =>
       each((sections) => {
         const at = sections.findIndex((s) => s.id === id);
+        if (at < 0) return sections;
         const lines = sections[at].lines;
         const rest = sections.filter((s) => s.id !== id);
         if (!rest.length) return [{ ...sections[at], title: '', isNew: false }];
@@ -94,10 +111,12 @@ export function linesOf(change) {
             : s,
         );
       }),
-    copy: (id) =>
+    copy(id) {
+      const copy = crypto.randomUUID();
       inSection(id, (lines) =>
-        lines.flatMap((l) => (l.id === id ? [l, { ...l, id: crypto.randomUUID() }] : [l])),
-      ),
+        lines.flatMap((l) => (l.id === id ? [l, { ...l, id: copy }] : [l])),
+      );
+    },
     drop: (id) =>
       each((sections) =>
         sections
@@ -112,6 +131,7 @@ export function linesOf(change) {
 function moveLine(sections, id, step) {
   const flat = sections.flatMap((s, at) => s.lines.map((line) => ({ line, at })));
   const from = flat.findIndex((item) => item.line.id === id);
+  if (from < 0) return sections;
   const { at } = flat[from];
   const other = flat[from + step];
   const lists = sections.map((s) => [...s.lines]);
@@ -134,17 +154,16 @@ const RULES = {
 };
 export const ruleOf = (draft) => RULES[draft.kind];
 
+export const leftOf = (line) => Math.round((line.qty - line.taken) * 1000) / 1000;
+
 // Another tab may have taken some of these lines out already.
 const stillThere = (order, takes) =>
   takes.map((take) => {
-    const { qty, taken } = order.lines.find((line) => line.id === take.line);
-    return {
-      ...take,
-      qty: Math.max(0, Math.min(take.qty, Math.round((qty - taken) * 1000) / 1000)),
-    };
+    const line = order.lines.find((l) => l.id === take.line);
+    return { ...take, qty: Math.max(0, Math.min(take.qty, leftOf(line))) };
   });
 
-// The paper of a draft, built from what is on the screen now. It uses the same functions as a sent paper.
+// The paper of a draft, built from what is on the screen now. It uses the same functions as a finished paper.
 export function useDraftPaper(draft) {
   const { book } = useOffice();
   return useMemo(() => {

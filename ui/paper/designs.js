@@ -36,7 +36,7 @@ function Client({ paper, edit, label = 'For' }) {
 }
 
 const Foot = ({ paper, page, pages }) => html`<footer class="p-foot">
-  <span>${paper.from.name}${paper.no ? `, ${paper.heading.toLowerCase()} ${paper.no}` : ''}${paper.isDraft ? ', draft, not sent yet' : ''}</span>
+  <span>${paper.from.name}${paper.no ? `, ${paper.heading.toLowerCase()} ${paper.no}` : ''}${paper.isDraft ? ', draft, not finished' : ''}</span>
   <span>Page ${page} of ${pages}</span></footer>`;
 
 const Later = ({ paper }) => html`<header class="p-later"><strong>${paper.from.name}</strong>

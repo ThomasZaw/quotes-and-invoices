@@ -8,7 +8,7 @@ import { Suggest } from './suggest.js';
 // An A4 page is too small to write on with a thumb. On a phone the same draft is a list,
 // and the paper is one tap away.
 export function PhoneForm(tools) {
-  const { draft, change, lines, active, setActive, add, pickClient, throwAway, paper } = tools;
+  const { draft, change, lines, active, add, pickClient, throwAway, paper } = tools;
   const { book } = useOffice();
   const client = book.clients[draft.client];
   return html`<div class="phone-form">
@@ -41,7 +41,7 @@ export function PhoneForm(tools) {
     <${Text} label=${draft.kind === 'quote' ? 'Terms' : 'Note under the total'} value=${draft.notes}
       onInput=${(notes) => change({ notes })} lines="4" maxlength="3000" />
     <${LookFields} draft=${draft} change=${change} />
-    <${Ending} draft=${draft} throwAway=${throwAway} />
+    <${Ending} draft=${draft} throwAway=${throwAway} paper=${paper} />
   </div>`;
 }
 
@@ -61,7 +61,7 @@ function PhoneLine(tools) {
     <${Suggest} line=${line} fill=${fill} />
     <div class="two">
       <${Decimal} label="Quantity" data-at=${`${line.id}-qty`} value=${line.qty} onInput=${set('qty')}
-        maxlength="9" />
+        decimals=${3} most=${1000000} />
       <${Text} label="Unit" value=${line.unit} onInput=${set('unit')} maxlength="16"
         placeholder="days, bags" />
     </div>

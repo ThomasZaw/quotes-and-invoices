@@ -29,6 +29,8 @@
 .detail { display: block; color: var(--soft-ink); white-space: pre-wrap; font-size: 8.75pt; }
 .less { display: block; font-size: 8pt; color: var(--soft-ink); }
 .qty > span, .qty .write * { white-space: nowrap; overflow-wrap: normal; }
+.void { position: absolute; left: 50%; top: 78%; translate: -50% -50%; rotate: -9deg; display: grid; justify-items: center; padding: 5mm 9mm; border: 1.2mm solid #b3261e; border-radius: 2mm; background: #ffffffe8; color: #b3261e; font-size: 13pt; text-align: center; }
+.a4 .void strong { font-size: 44pt; line-height: 1.05; font-weight: 700; }
 .t-sum { display: flex; justify-content: space-between; gap: 6mm; }
 .not-chosen .amount { color: var(--soft-ink); }
 
@@ -67,6 +69,9 @@
 .write ::placeholder { color: inherit; opacity: .42; }
 .write :is(textarea, input):hover { box-shadow: 0 0 0 3px #2f6fed24; }
 .write :is(textarea, input):focus { background: #2f6fed12; box-shadow: 0 0 0 3px #2f6fed30; }
+.write { position: relative; }
+.write input[aria-invalid] { background: #b3261e14; box-shadow: 0 0 0 3px #b3261e66; }
+.write > .wrong { position: absolute; z-index: 2; top: calc(100% + 5px); right: -3px; width: max-content; padding: 6px 10px; border-radius: 4px; background: #b3261e; color: #fff; font: 500 14px/1.35 system-ui, sans-serif; letter-spacing: 0; }
 .qty { display: flex; justify-content: flex-end; gap: 1mm; }
 .qty .write { width: auto; flex: none; align-self: start; }
 .qty .write :is(textarea, input) { width: 0; min-width: 100%; height: 0; min-height: 100%; }
@@ -82,7 +87,7 @@
   body:has(.paper-place) :not(:has(.paper-place), .paper-place, .paper-place *) { display: none !important; }
   body:has(dialog[open] .paper-place) .paper-place:not(dialog .paper-place) { display: none !important; }
   :has(.paper-place) { display: block !important; position: static !important; inset: auto; width: auto !important; max-width: none !important; height: auto !important; max-height: none !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; border: 0 !important; overflow: visible !important; transform: none !important; background: #fff !important; animation: none !important; box-shadow: none !important; }
-  .measure, .helper { display: none !important; }
+  .measure, .helper, .wrong { display: none !important; }
   .paper-place { max-width: none; margin: 0; }
   .pages { transform: none; margin: 0; display: block; animation: none !important; }
   .a4 { box-shadow: none; break-after: page; break-inside: avoid; }

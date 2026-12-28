@@ -1,10 +1,11 @@
 import { html, useState } from '../vendor/preact-htm.js';
 import { longDate, shortDate } from '../engine/dates.js';
 import { changeOf } from '../engine/drafts.js';
-import { format, sum } from '../engine/money.js';
+import { format, isPercent, sum } from '../engine/money.js';
 import { changePaper } from '../engine/paper.js';
 import * as rules from '../engine/rules/index.js';
 import { invoiceStatus, leftToInvoice, openOf, orderStatus } from '../engine/state.js';
+import { leftOf } from './draft.js';
 import { Split } from './list.js';
 import {
   cx,
@@ -74,10 +75,7 @@ function OrderView({ order }) {
   const left = leftToInvoice(order);
   const waiting = sum(order.invoices, openOf);
   const change = book.changes.get(sheet);
-  const lines = order.lines.map((line) => ({
-    ...line,
-    now: Math.round((line.qty - line.taken) * 1000) / 1000,
-  }));
+  const lines = order.lines.map((line) => ({ ...line, now: leftOf(line) }));
 
   return html`<div class="view wide-view">
     <header class="view-top">
@@ -159,7 +157,7 @@ const KINDS = [
 
 function BillSheet({ order, onClose }) {
   const { book, today, go, say } = useOffice();
-  const { send, busy } = useForm(rules.orderInvoice);
+  const { send, busy, old } = useForm(rules.orderInvoice, order.client);
   const isFirst = !order.billed;
   const [form, setForm] = useState({
     kind: isFirst ? 'deposit' : 'stage',
@@ -172,13 +170,14 @@ function BillSheet({ order, onClose }) {
   const [by, setBy] = useState('percent');
   const set = (key) => (value) => setForm((old) => ({ ...old, [key]: value }));
   const left = leftToInvoice(order);
+  const { percent, amount, ...rest } = form;
   const input = {
-    ...form,
+    ...rest,
+    ...(by === 'percent' ? { percent } : { amount }),
     order: order.id,
-    percent: by === 'percent' ? form.percent : 0,
     notes: book.settings.invoiceNote,
   };
-  const total = rules.amountFor(order, input);
+  const total = isPercent(percent) ? rules.amountFor(order, input) : 0;
   const save = async () => {
     const id = await send(input);
     if (!id) return;
@@ -195,7 +194,7 @@ function BillSheet({ order, onClose }) {
       ${
         by === 'percent'
           ? html`<${Decimal} label="Part of the total, %" value=${form.percent}
-            onInput=${(n) => set('percent')(Math.min(100, n))} maxlength="6" />`
+            onInput=${set('percent')} most=${100} />`
           : html`<${Money} label="Amount" value=${form.amount} onInput=${set('amount')} />`
       }
       <div class="field"><span>Count in</span>
@@ -207,11 +206,11 @@ function BillSheet({ order, onClose }) {
     }
     ${form.kind === 'stage' && html`<${Text} label="Which stage?" value=${form.label}
       onInput=${set('label')} placeholder="Walls finished" maxlength="80" />`}
-    <div class="two"><${DateField} label="Date" value=${form.date} onInput=${set('date')} />
+    <div class="two"><${DateField} label="Date" value=${form.date} max=${today} onInput=${set('date')} />
       <div class="field"><span>Days to pay</span>
         <${Pick} label="Days to pay" value=${form.terms} onPick=${set('terms')}
         options=${Object.keys(rules.TERMS).map((days) => [Number(days), days])} /></div></div>
-    <${Main} missing=${busy ? '' : problemWith(rules.orderInvoice, book, input)} busy=${busy}
+    <${Main} missing=${busy ? '' : old || problemWith(rules.orderInvoice, book, input)} busy=${busy}
       onClick=${save}>Make the invoice<//>
   <//>`;
 }

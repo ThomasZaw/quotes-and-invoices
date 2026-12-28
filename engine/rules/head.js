@@ -5,8 +5,8 @@ const FROM = ['name', 'line', 'address', 'phone', 'email', 'payTo', 'signer', 'l
 const TO = ['name', 'contact', 'address', 'phone', 'email'];
 const pick = (from, keys) => Object.fromEntries(keys.map((key) => [key, from[key] ?? '']));
 
-// A sent paper keeps its own copy of both addresses and its design.
-// If the client moves next year, the old paper still prints the way it was sent.
+// A finished paper keeps its own copy of both addresses and its design.
+// If the client moves next year, the old paper still prints the way it was.
 export function headOf(book, draft) {
   const { settings, clients } = book;
   return {

@@ -5,6 +5,7 @@ import { addDays, addMonths, monthOf } from '../engine/dates.js';
 import { sum } from '../engine/money.js';
 import { invoicePaper, quotePaper } from '../engine/paper.js';
 import { ageing, statement } from '../engine/reports.js';
+import { replay } from '../engine/replay.js';
 import * as rules from '../engine/rules/index.js';
 import {
   apply,
@@ -50,34 +51,28 @@ function mustBeTrue(book) {
     );
   }
   for (const order of book.orders.values()) {
-    if (order.billed !== order.total || order.changes.length) continue;
+    if (order.billed !== order.total) continue;
     const taxes = sum(order.invoices, (i) => i.tax - i.creditedTax);
-    assert.ok(
-      Math.abs(taxes - order.tax) <= order.invoices.length,
-      'the tax of the invoices drifted away',
-    );
+    assert.equal(taxes, order.tax, 'a finished order has another tax than its invoices');
   }
 }
 
-test('all sample offices are correct on any day of the year', () => {
-  for (const back of [0, 31, 59, 200, 364]) {
+test('the sample offices are correct on every day of a year', () => {
+  for (let back = 0; back < 366; back += 1) {
+    const now = new Date(`${addDays(DAY, -back)}T10:00:00`);
     for (const info of Object.values(COMPANIES)) {
-      const now = new Date(`${addDays(DAY, -back)}T10:00:00`);
       const { records } = buildSample(info, now);
       const book = rebuild(records);
       mustBeTrue(book);
       assert.ok(book.invoices.size > 30 && book.quotes.size > 5);
-      assert.ok(
-        records.every(
-          (record, i) => !i || record.at >= records[i - 1].at || record.at <= now.getTime(),
-        ),
-      );
+      assert.ok(records.every((record, i) => !i || record.at > records[i - 1].at));
+      assert.ok(records.at(-1).at <= now.getTime());
     }
   }
 });
 
-test('10,000 random actions cannot break the money', () => {
-  const { book } = smallOffice({ rate: 5 });
+test('10,000 random actions that work cannot break the money', () => {
+  const { book, records } = smallOffice({ rate: 5 });
   let seed = 11;
   const upTo = (n) => (seed = (seed * 48271) % 2147483647) % n;
   const pick = (list) => {
@@ -141,7 +136,11 @@ test('10,000 random actions cannot break the money', () => {
         date: DAY,
       });
     },
-    () => rules.decline(book, { quote: pick(keys(book.quotes)), reason: 'No', date: DAY }),
+    () => {
+      const quote = pick(keys(book.quotes));
+      const version = book.quotes.get(quote).versions.length;
+      return rules.decline(book, { quote, version, reason: 'No', date: DAY });
+    },
     () => {
       const order = book.orders.get(pick(keys(book.orders)));
       const takes = upTo(2)
@@ -196,6 +195,7 @@ test('10,000 random actions cannot break the money', () => {
         way: 'bank',
         date: DAY,
         shares: shares(who, amount),
+        keepRest: true,
       });
     },
     () => {
@@ -229,7 +229,10 @@ test('10,000 random actions cannot break the money', () => {
   ];
 
   const worked = new Map();
-  for (let i = 0; i < 10000; i += 1) {
+  let tries = 0;
+  for (let i = 0; i < 10000;) {
+    tries += 1;
+    assert.ok(tries < 60000, 'too many actions were refused');
     const which = upTo(actions.length);
     let record;
     try {
@@ -238,7 +241,10 @@ test('10,000 random actions cannot break the money', () => {
       if (error instanceof rules.NotAllowed) continue;
       throw error;
     }
-    apply(book, { id: `x${i}`, at: Date.now() + i, ...record });
+    record = { id: `x${i}`, at: Date.now(), ...record };
+    records.push(record);
+    apply(book, record);
+    i += 1;
     worked.set(which, (worked.get(which) ?? 0) + 1);
     if (i % 100 === 0) mustBeTrue(book);
     if (record.type === 'quote' && record.data.sections.length) {
@@ -248,6 +254,9 @@ test('10,000 random actions cannot break the money', () => {
       assert.equal(invoicePaper(record.data).grand[1], record.data.total);
   }
   mustBeTrue(book);
+  // Doing all of it again gives the same office, so every one of these records can come back from a backup.
+  const again = replay(JSON.parse(JSON.stringify(records)));
+  assert.deepEqual(again.accounts, book.accounts);
   assert.equal(worked.size, actions.length, 'every kind of action must have worked at least once');
 });
 
