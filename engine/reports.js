@@ -1,0 +1,234 @@
+import { addDays, daysBetween, mondayOf, dayInMonth, addMonths, monthOf } from './dates.js';
+import { pricePaper, sum } from './money.js';
+import { creditOf, latest, leftToInvoice, openInvoices, openOf, quoteStatus } from './state.js';
+
+export const LATE = ['Not late', '1 to 30 days', '31 to 60', '61 to 90', 'Over 90'];
+export const daysLate = (invoice, today) => Math.max(0, daysBetween(invoice.due, today));
+export const lateGroup = (days) => (days === 0 ? 0 : Math.min(4, Math.ceil(days / 30)));
+
+// Who owes us, and how late. The biggest debt comes first.
+export function ageing(book, today) {
+  const rows = new Map();
+  for (const invoice of openInvoices(book)) {
+    const { client } = invoice;
+    const row = rows.get(client) ?? {
+      client,
+      groups: [0, 0, 0, 0, 0],
+      total: 0,
+      oldest: 0,
+      invoices: [],
+    };
+    const days = daysLate(invoice, today);
+    row.groups[lateGroup(days)] += openOf(invoice);
+    row.total += openOf(invoice);
+    row.oldest = Math.max(row.oldest, days);
+    row.invoices.push(invoice);
+    rows.set(client, row);
+  }
+  const list = [...rows.values()].sort((a, b) => b.total - a.total);
+  return {
+    rows: list,
+    groups: LATE.map((_, i) => sum(list, (row) => row.groups[i])),
+    total: sum(list, (row) => row.total),
+    late: sum(list, (row) => row.total - row.groups[0]),
+    credit: sum(Object.keys(book.clients), (id) => creditOf(book, id)),
+  };
+}
+
+// Everything that changed what a client owes, in the order of the dates on the papers.
+function movesOf(book, client) {
+  const mine = (list) => [...list].filter((item) => item.client === client);
+  const paid = mine(book.payments.values());
+  const undone = paid.filter((p) => p.undone);
+  return [
+    ...mine(book.invoices.values()).map((i) => ({
+      at: i.at,
+      date: i.date,
+      no: i.no,
+      text: i.label ?? i.title,
+      amount: i.total,
+      due: i.due,
+    })),
+    ...mine(book.credits.values()).map((c) => ({
+      at: c.at,
+      date: c.date,
+      no: c.no,
+      text: `Credit for ${c.invoiceNo}`,
+      amount: -c.total,
+    })),
+    ...paid.map((p) => ({
+      at: p.at,
+      date: p.date,
+      no: p.no,
+      text: 'Payment, thank you',
+      amount: -p.amount,
+    })),
+    ...undone.map((p) => ({
+      at: p.undone.at,
+      date: p.undone.date,
+      no: p.no,
+      text: 'Payment taken back',
+      amount: p.amount,
+    })),
+    ...mine(book.refunds).map((r) => ({
+      at: r.at,
+      date: r.date,
+      no: '',
+      text: 'Money given back',
+      amount: r.amount,
+    })),
+  ].sort((a, b) => a.date.localeCompare(b.date) || a.at - b.at);
+}
+
+export function statement(book, client, from, to) {
+  const moves = movesOf(book, client);
+  const start = sum(
+    moves.filter((move) => move.date < from),
+    (move) => move.amount,
+  );
+  let balance = start;
+  const rows = moves
+    .filter((move) => move.date >= from && move.date <= to)
+    .map((move) => ({ ...move, balance: (balance += move.amount) }));
+  return {
+    start,
+    rows,
+    end: balance,
+    asked: sum(rows, (r) => Math.max(0, r.amount)),
+    paid: sum(rows, (r) => Math.max(0, -r.amount)),
+  };
+}
+
+export function wonAndLost(book, from, to, today) {
+  const inside = (date) => date >= from && date <= to;
+  const quotes = [...book.quotes.values()];
+  const group = (list, value) => ({ list, count: list.length, amount: sum(list, value) });
+  const lastTotal = (quote) => latest(quote).total;
+  const won = quotes.filter((q) => q.status === 'accepted' && inside(q.closedOn));
+  const lost = quotes.filter((q) => q.status === 'declined' && inside(q.closedOn));
+  const reasons = Object.entries(Object.groupBy(lost, (q) => q.reason))
+    .map(([reason, list]) => ({ reason, ...group(list, lastTotal) }))
+    .sort((a, b) => b.amount - a.amount);
+  const days = won.map((q) => daysBetween(q.versions[0].date, q.closedOn));
+  return {
+    won: group(won, (q) => book.orders.get(q.order).first),
+    lost: group(lost, lastTotal),
+    waiting: group(
+      quotes.filter((q) => quoteStatus(q, today) === 'sent'),
+      lastTotal,
+    ),
+    ended: group(
+      quotes.filter((q) => quoteStatus(q, today) === 'expired'),
+      lastTotal,
+    ),
+    reasons,
+    rate: won.length + lost.length ? won.length / (won.length + lost.length) : null,
+    days: days.length ? Math.round(sum(days) / days.length) : null,
+  };
+}
+
+// Money we can expect, by the week it is due. Late money has no week: it should have been here already.
+export function expected(book, today, count = 8) {
+  const monday = mondayOf(today);
+  const weeks = Array.from({ length: count }, (_, i) => ({
+    from: addDays(monday, i * 7),
+    open: 0,
+    monthly: 0,
+  }));
+  const weekOf = (date) => weeks[Math.floor(daysBetween(monday, date) / 7)];
+  let late = 0;
+  let later = 0;
+  for (const invoice of openInvoices(book)) {
+    if (invoice.due < today) late += openOf(invoice);
+    else if (weekOf(invoice.due)) weekOf(invoice.due).open += openOf(invoice);
+    else later += openOf(invoice);
+  }
+  for (const { due, amount } of monthlyAhead(book, today, addDays(monday, count * 7))) {
+    if (weekOf(due)) weekOf(due).monthly += amount;
+  }
+  return { late, weeks, later, notInvoiced: sum([...book.orders.values()], leftToInvoice) };
+}
+
+function monthlyAhead(book, today, end) {
+  return Object.values(book.repeats)
+    .filter((plan) => !plan.stopped)
+    .flatMap((plan) => {
+      const amount = pricePaper(plan).total;
+      const ahead = [];
+      for (let i = 0; i < 4; i += 1) {
+        const month = addMonths(monthOf(today), i);
+        const day = dayInMonth(month, plan.day);
+        if (month >= plan.from && !plan.done[month] && !plan.skipped[month] && day <= end) {
+          ahead.push({ due: addDays(day < today ? today : day, plan.terms), amount });
+        }
+      }
+      return ahead;
+    });
+}
+
+// Profit without tax. A job counts only when every line has its cost, so a missing cost never looks like profit.
+export function profit(book, from, to) {
+  const inside = ({ date }) => date >= from && date <= to;
+  const orders = [...book.orders.values()].filter(inside).map((order) => {
+    const kept = order.lines.filter((line) => line.taken < line.qty);
+    return {
+      id: order.id,
+      page: 'orders',
+      no: order.no,
+      title: order.title,
+      client: order.client,
+      sales: order.base,
+      cost: sum(order.lines, (l) => (l.costs ?? 0) - l.takenCost),
+      missing: kept.filter((l) => l.costs == null).length,
+    };
+  });
+  const direct = [...book.invoices.values()]
+    .filter((invoice) => inside(invoice) && invoice.sections && invoice.credited < invoice.total)
+    .map((invoice) => {
+      const { lines } = pricePaper(invoice);
+      return {
+        id: invoice.id,
+        page: 'invoices',
+        no: invoice.no,
+        title: invoice.title,
+        client: invoice.client,
+        sales: invoice.base - (invoice.credited - invoice.creditedTax),
+        cost: sum(lines, (l) => l.costs ?? 0),
+        missing: lines.filter((l) => l.costs == null).length,
+      };
+    });
+  const jobs = [...orders, ...direct].sort((a, b) => b.sales - b.cost - (a.sales - a.cost));
+  const known = jobs.filter((job) => !job.missing);
+  const sales = sum(known, (job) => job.sales);
+  const cost = sum(known, (job) => job.cost);
+  return {
+    jobs: known,
+    unknown: jobs.filter((job) => job.missing),
+    sales,
+    cost,
+    profit: sales - cost,
+  };
+}
+
+// How many days after the last day this client usually pays.
+export function habitOf(book, client) {
+  const paid = [...book.invoices.values()].filter(
+    (i) => i.client === client && i.closedOn && i.credited < i.total,
+  );
+  if (paid.length < 2) return null;
+  return Math.round(sum(paid, (i) => daysBetween(i.due, i.closedOn)) / paid.length);
+}
+
+// Lines that were written before, the newest first, to fill a new line with one tap.
+export function pastLines(book) {
+  const found = new Map();
+  const papers = [
+    ...[...book.quotes.values()].map(latest),
+    ...[...book.invoices.values()].filter((invoice) => invoice.kind === 'direct'),
+  ].sort((a, b) => b.at - a.at);
+  for (const line of papers.flatMap((paper) => paper.sections.flatMap((s) => s.lines))) {
+    const key = line.text.toLowerCase();
+    if (!found.has(key)) found.set(key, line);
+  }
+  return [...found.values()];
+}

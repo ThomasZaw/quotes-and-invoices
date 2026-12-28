@@ -1,0 +1,19 @@
+@font-face { font-family: Schibsted; src: url(../fonts/schibsted.woff2); font-weight: 400 900; font-display: swap; }
+/* In this font, digits of one width also make the comma wide. So only the digits ask for it. */
+@font-face { font-family: Schibsted; src: url(../fonts/schibsted.woff2); font-weight: 400 900; font-display: swap; unicode-range: U+30-39; font-feature-settings: "tnum"; }
+@font-face { font-family: Archivo; src: url(../fonts/archivo.woff2); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
+@font-face { font-family: Newsreader; src: url(../fonts/newsreader.woff2); font-weight: 200 800; font-display: swap; }
+@font-face { font-family: Caslon; src: url(../fonts/caslon-display.woff2); font-display: swap; }
+@font-face { font-family: Commit; src: url(../fonts/commit-mono.woff2); font-weight: 200 700; font-display: swap; }
+@font-face { font-family: Public; src: url(../fonts/public-sans-400.woff2); font-weight: 400; font-display: swap; }
+@font-face { font-family: Public; src: url(../fonts/public-sans-600.woff2); font-weight: 600 700; font-display: swap; }
+@font-face { font-family: Figtree; src: url(../fonts/figtree-400.woff2); font-weight: 400; font-display: swap; }
+@font-face { font-family: Figtree; src: url(../fonts/figtree-600.woff2); font-weight: 600 700; font-display: swap; }
+@font-face { font-family: Bricolage; src: url(../fonts/bricolage-grotesque-600.woff2); font-weight: 600; font-display: swap; }
+@font-face { font-family: Bricolage; src: url(../fonts/bricolage-grotesque-800.woff2); font-weight: 800; font-display: swap; }
+@font-face { font-family: Marcellus; src: url(../fonts/marcellus-400.woff2); font-display: swap; }
+@font-face { font-family: Jost; src: url(../fonts/jost-400.woff2); font-weight: 400; font-display: swap; }
+@font-face { font-family: Jost; src: url(../fonts/jost-500.woff2); font-weight: 500 700; font-display: swap; }
+/* Only loaded when somebody writes Burmese. */
+@font-face { font-family: Myanmar; src: url(../fonts/noto-sans-myanmar-400.woff2); font-weight: 400; font-display: swap; unicode-range: U+1000-109F, U+200B-200D, U+25CC, U+A9E0-A9FF, U+AA60-AA7F; }
+@font-face { font-family: Myanmar; src: url(../fonts/noto-sans-myanmar-700.woff2); font-weight: 600 700; font-display: swap; unicode-range: U+1000-109F, U+200B-200D, U+25CC, U+A9E0-A9FF, U+AA60-AA7F; }

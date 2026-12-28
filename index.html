@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f4ccd1" />
+    <meta
+      name="description"
+      content="Write a quotation on the paper, turn it into invoices and know who still owes you."
+    />
+    <title>Quotes and invoices</title>
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="styles/fonts.css" />
+    <link rel="stylesheet" href="styles/start.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Quotes and invoices</h1>
+      <p class="about">
+        Write the price on the paper itself. When the client says yes, send the invoices from it and
+        see who still owes you.
+      </p>
+      <h2>Open a sample office</h2>
+      <ul>
+        <li>
+          <a href="office.html?company=studio"
+            ><b>Field &amp; Thazin</b
+            ><span>Web and brand studio. Deposits, stages and monthly care.</span></a
+          >
+          <img
+            src="pictures/studio.webp"
+            width="900"
+            height="1273"
+            alt="A quotation with a wide empty margin"
+          />
+        </li>
+        <li>
+          <a href="office.html?company=site"
+            ><b>Kyun Pin Builders</b
+            ><span>Shop fit-out. Long quotations and change orders.</span></a
+          >
+          <img
+            src="pictures/site.webp"
+            width="900"
+            height="1273"
+            alt="A quotation with a green band and a big total"
+          />
+        </li>
+        <li>
+          <a href="office.html?company=counter"
+            ><b>Reed River Supply</b><span>Wholesale food. Many invoices, 30 days to pay.</span></a
+          >
+          <img
+            src="pictures/counter.webp"
+            width="900"
+            height="1273"
+            alt="An invoice made of ruled boxes"
+          />
+        </li>
+      </ul>
+      <p class="small">The companies are made up. What you write stays in this browser.</p>
+    </main>
+    <script type="module">
+      navigator.serviceWorker?.register('offline.js');
+    </script>
+  </body>
+</html>

@@ -1,0 +1,79 @@
+/* Studio: a bright room with one line of words on top. */
+[data-look=studio] .app { grid-template-rows: auto minmax(0, 1fr); }
+[data-look=studio] .menu { display: flex; align-items: center; gap: 4px; padding: 0 clamp(16px, 2.6vw, 36px); min-height: 66px; border-bottom: 1px solid var(--line); }
+[data-look=studio] .menu .mark { margin-right: auto; }
+[data-look=studio] .menu button { padding: 0 12px; color: var(--quiet); position: relative; }
+[data-look=studio] .menu button:hover { color: var(--ink); }
+[data-look=studio] .menu button[aria-current] { color: var(--ink); font-weight: 600; }
+[data-look=studio] .menu button[aria-current]::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: -12px; height: 3px; background: var(--late-3); }
+[data-look=studio] .stack { border-right: 1px solid var(--line); }
+[data-look=studio] .stack .item[aria-current]::before { content: ''; position: absolute; left: -16px; top: 12px; bottom: 12px; width: 3px; background: var(--late-3); }
+
+/* Site office: a dark cabin, a strong lamp and safety yellow. */
+[data-look=site] { --page: #15191a; --panel: #232a2b; --ink: #f3f1ea; --quiet: #a9b1af; --line: #f3f1ea26; --soft: #f3f1ea12; --main: #f4b81c; --on-main: #15191a; --alert: #ff8d70; --warn: #f7c95a; --good: #4fb383; --late-0: #66736f; --late-1: #f8dc94; --late-2: #f4b81c; --late-3: #ee7d2a; --late-4: #df4530; --menu: #0e1112; --on-menu: #c8cecb; --radius: 3px; --head: Archivo, Myanmar, sans-serif; --body: Archivo, Myanmar, sans-serif; --digits: tabular-nums; --focus: #f4b81c; --scheme: dark; --side: #1a1f20; }
+[data-look=site] :is(h1, h2, h3, .figure, .mark, .side-total strong, .empty-title) { font-stretch: 118%; }
+[data-look=site] :is(h1, .figure) { font-weight: 700; }
+[data-look=site] .a4 :is(h1, h2, h3) { font-stretch: 100%; }
+[data-look=site] .app { grid-template-columns: 196px minmax(0, 1fr); }
+[data-look=site] .menu { display: flex; flex-direction: column; gap: 2px; padding: 26px 0; }
+[data-look=site] .menu .mark { padding: 0 20px 26px; color: var(--ink); font-size: 19px; }
+[data-look=site] .menu button { padding: 0 20px; min-height: 48px; }
+[data-look=site] .menu button:hover { background: var(--soft); }
+[data-look=site] .menu button[aria-current] { background: var(--main); color: var(--on-main); font-weight: 700; }
+[data-look=site] .stack { background: #1a1f20; }
+[data-look=site] .stack .item[aria-current]::before { content: ''; position: absolute; inset: 0 -24px 0 -36px; background: var(--soft); border-left: 5px solid var(--main); pointer-events: none; }
+[data-look=site] .today-top { grid-template-columns: 1fr auto; }
+[data-look=site] .today-top > * { grid-column: 1; }
+[data-look=site] .today-top .starts { grid-column: 2; grid-row: 2 / span 3; align-self: end; flex-direction: column; }
+[data-look=site] .week-bar i:not(.monthly-part) { background: var(--main); }
+[data-look=site] .pick button[aria-pressed=true] { background: #3a4445; }
+
+/* Counter: folders in a green cabinet. Small rows, so a long day fits on one screen. */
+[data-look=counter] { --page: #fff; --panel: #fff; --ink: #102528; --quiet: #4d6063; --line: #1025282b; --soft: #0d4a550f; --main: #0d4a55; --on-main: #fff; --alert: #a72d18; --warn: #855008; --good: #1b7052; --late-0: #a5c2c6; --late-1: #f3d190; --late-2: #e9a43d; --late-3: #d8662a; --late-4: #a42b1c; --menu: #0d4a55; --on-menu: #d5e6e8; --radius: 5px; --head: Public, Myanmar, sans-serif; --body: Public, Myanmar, sans-serif; --row: 7px; --digits: tabular-nums; --side: #eef4f4; }
+[data-look=counter] body { background: var(--menu); font-size: 15.5px; }
+[data-look=counter] .app { grid-template-rows: auto minmax(0, 1fr); padding: 0 10px 10px; }
+[data-look=counter] .app > main { background: var(--page); border-radius: 0 6px 6px 6px; }
+[data-look=counter] .menu { display: flex; align-items: flex-end; gap: 4px; padding-top: 12px; }
+[data-look=counter] .menu .mark { order: 9; margin: 0 8px 12px auto; color: #fff; font-size: 16px; }
+[data-look=counter] .menu button { padding: 0 18px; min-height: 44px; background: #ffffff1f; border-radius: 7px 7px 0 0; }
+[data-look=counter] .menu button:hover { background: #ffffff33; }
+[data-look=counter] .menu button[aria-current] { background: var(--page); color: var(--ink); font-weight: 600; min-height: 50px; }
+[data-look=counter] :is(.figure, .ks, .age-table td, .weeks b, .side-total strong, .field input.number, .plain-list b, .agreed li > span:last-child) { font-family: Commit, monospace; letter-spacing: -.05em; }
+[data-look=counter] .figure { font-weight: 600; }
+[data-look=counter] .figure.huge { font-size: clamp(38px, 3.6vw, 54px); letter-spacing: -.07em; }
+[data-look=counter] .stack { background: var(--side); border-right: 1px solid var(--line); }
+[data-look=counter] .item { min-height: 52px; }
+[data-look=counter] .stack .item[aria-current]::before { content: ''; position: absolute; inset: 0 -24px 0 -14px; background: #fff; border-left: 4px solid var(--main); z-index: 0; }
+[data-look=counter] .stack .item > span { position: relative; }
+[data-look=counter] .today { grid-template-columns: minmax(330px, 1fr) minmax(0, 2.6fr); gap: 32px 48px; max-width: 1360px; }
+[data-look=counter] .today-top { grid-column: 1; align-content: start; }
+[data-look=counter] .today-top h1 { margin-top: 8px; font-size: 20px; }
+[data-look=counter] .age { grid-column: 2; }
+[data-look=counter] .to-do { grid-column: 1 / -1; grid-row: auto; }
+[data-look=counter] .late-list { grid-column: 1 / -1; }
+[data-look=counter] .coming { grid-column: 1 / -1; }
+[data-look=counter] .week-bar i:not(.monthly-part) { background: var(--main); }
+[data-look=counter] :is(.desk-paper, .desk-top, .desk.phone) { background: #dbe6e7; }
+
+@media (max-width: 1100px) {
+  [data-look=counter] .menu button { padding: 0 12px; }
+  [data-look=counter] .today { grid-template-columns: minmax(0, 1fr); }
+  [data-look=site] .app { grid-template-columns: 148px minmax(0, 1fr); }
+  [data-look=site] .menu button { padding-inline: 14px; }
+  [data-look=site] .menu .mark { padding-inline: 14px; }
+}
+/* On a phone every look has its words at the bottom, under the thumb. */
+@media (max-width: 760px) {
+  [data-look] .app { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); padding: 0; }
+  [data-look] .app > main { border-radius: 0; }
+  [data-look] .menu { grid-row: 2; flex-direction: row; align-items: stretch; gap: 0; min-height: 0; padding: 0 2px env(safe-area-inset-bottom); border: 0; border-top: 1px solid var(--line); }
+  [data-look] .menu .mark { display: none; }
+  [data-look] .menu button { flex: 1 1 auto; min-height: 56px; padding: 0 2px; font-size: 14px; text-align: center; place-items: center; background: none; border-radius: 0; }
+  [data-look] .menu button.only-phone { flex: 0 0 44px; }
+  [data-look=studio] .menu button[aria-current]::after { top: -1px; bottom: auto; left: 8px; right: 8px; }
+  [data-look=site] .menu button { padding-inline: 2px; font-size: 14px; font-stretch: 88%; letter-spacing: -.02em; }
+  [data-look=site] .menu button[aria-current] { background: none; color: var(--main); box-shadow: inset 0 3px var(--main); }
+  [data-look=counter] .menu button[aria-current] { background: #fff; color: var(--ink); min-height: 56px; }
+  [data-look=site] .today-top { grid-template-columns: minmax(0, 1fr); }
+  [data-look=site] .today-top .starts { grid-column: 1; grid-row: auto; flex-direction: row; }
+}

@@ -1,0 +1,92 @@
+/* What all five papers share. Sizes are in mm and pt, because this goes to a printer. */
+.paper-place { position: relative; width: 100%; max-width: 210mm; margin: 0 auto; }
+.pages { width: 210mm; display: grid; gap: calc(22px / var(--scale, 1)); transform: scale(var(--scale, 1)); transform-origin: 0 0; margin-bottom: calc((var(--scale, 1) - 1) * 100%); }
+.measure { position: absolute; top: 0; left: 0; height: 0; width: 0; overflow: hidden; visibility: hidden; }
+.measure .pages { transform: none; }
+
+.a4, .a4 *, .a4 ::before, .a4 ::after { box-sizing: border-box; }
+.a4 { --ink: #1b1a19; --soft-ink: #5b5854; --hair: #1b1a1930; position: relative; width: 210mm; height: 297mm; overflow: hidden; display: flex; flex-direction: column; background: #fff; color: var(--ink); font-size: 9.5pt; line-height: 1.45; font-variant-numeric: lining-nums tabular-nums; box-shadow: 0 1px 2px #0000001f, 0 12px 32px #00000021; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.a4 :is(h1, h2, h3, p, dl, dd) { margin: 0; font-size: inherit; font-weight: inherit; line-height: inherit; font-family: inherit; letter-spacing: inherit; text-wrap: inherit; }
+.a4.endless { height: auto; box-shadow: none; }
+.p-body { flex: 1; min-height: 0; }
+.a4 .label, .a4 dt { color: var(--soft-ink); font-size: 8.5pt; }
+.a4 strong { font-weight: 600; }
+.address { display: grid; }
+.logo { display: block; max-width: 48mm; max-height: 18mm; object-fit: contain; object-position: left; }
+.p-later { display: flex; gap: 6mm; }
+.p-later span:last-child { margin-left: auto; }
+.p-foot { display: flex; justify-content: space-between; font-size: 8pt; color: var(--soft-ink); }
+.version { white-space: nowrap; }
+
+.row { display: grid; grid-template-columns: minmax(0, 1fr) 24mm 27mm 31mm; column-gap: 4mm; }
+[data-table=plain] .row { grid-template-columns: minmax(0, 1fr) 40mm; }
+[data-table=receipt] .row { grid-template-columns: minmax(0, 1fr) 34mm 28mm 31mm; }
+[data-table=statement] .row { grid-template-columns: minmax(0, 1fr) 17mm 25mm 25mm 27mm; column-gap: 3mm; }
+.row > span { min-width: 0; text-align: right; overflow-wrap: anywhere; }
+.row > span:first-child { text-align: left; }
+.row b { font-weight: 600; display: block; }
+.what { position: relative; }
+.detail { display: block; color: var(--soft-ink); white-space: pre-wrap; font-size: 8.75pt; }
+.less { display: block; font-size: 8pt; color: var(--soft-ink); }
+.qty > span, .qty .write * { white-space: nowrap; overflow-wrap: normal; }
+.t-sum { display: flex; justify-content: space-between; gap: 6mm; }
+.not-chosen .amount { color: var(--soft-ink); }
+
+.tick { display: flex; align-items: center; gap: 1.6mm; font-size: 8pt; color: var(--soft-ink); margin-bottom: .6mm; }
+.tick i { width: 3.4mm; height: 3.4mm; border: .3mm solid var(--ink); border-radius: .4mm; position: relative; flex: none; }
+.tick.on i::after { content: ''; position: absolute; left: .75mm; top: -.35mm; width: 1.1mm; height: 2.3mm; border: solid var(--c); border-width: 0 .55mm .55mm 0; rotate: 40deg; }
+.tick.live { cursor: pointer; width: fit-content; position: relative; }
+.tick.live::before { content: ''; position: absolute; inset: -12px -14px; }
+.tick input { position: absolute; opacity: 0; }
+.tick input:focus-visible + i { outline: 2px solid var(--c); outline-offset: 2px; }
+.tick.live.on i::after { animation: draw .2s var(--ease); }
+@keyframes draw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 -1px 0 0); } }
+
+.totals { display: grid; gap: 3mm; padding-top: 7mm; }
+.sums { width: 92mm; margin-left: auto; }
+.in-words { text-wrap: balance; }
+.sums p { display: flex; justify-content: space-between; align-items: baseline; gap: 6mm; padding: 1mm 0; }
+.sums p span:last-child { white-space: nowrap; }
+.sums .aside { color: var(--soft-ink); }
+.grand strong { white-space: nowrap; }
+.grand small { font-size: .5em; font-weight: 400; }
+.note { padding-top: 5mm; max-width: 142mm; }
+.note.more { padding-top: 1.2mm; }
+.note.how-to-pay p { white-space: pre-line; }
+.note h3 { font-weight: 600; }
+.sign { display: grid; grid-template-columns: 1fr 1fr; gap: 14mm; padding-top: 15mm; }
+.sign p { display: grid; }
+.sign i { border-top: .25mm solid var(--ink); margin-bottom: 1.5mm; }
+.sign .when { color: var(--soft-ink); font-size: 8pt; }
+
+/* Writing on the paper. The field lies exactly over its own text. */
+.write { display: inline-grid; width: 100%; min-width: 0; vertical-align: top; }
+.write > * { grid-area: 1 / 1; min-width: 0; font: inherit; letter-spacing: inherit; line-height: inherit; text-align: inherit; }
+.write-ink { visibility: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
+.write :is(textarea, input) { width: 100%; height: 100%; padding: 0; margin: 0; border: 0; background: none; color: inherit; resize: none; overflow: hidden; outline: 0; font-variant-numeric: inherit; border-radius: 1px; overflow-wrap: anywhere; transition: box-shadow .15s, background .15s; }
+.write ::placeholder { color: inherit; opacity: .42; }
+.write :is(textarea, input):hover { box-shadow: 0 0 0 3px #2f6fed24; }
+.write :is(textarea, input):focus { background: #2f6fed12; box-shadow: 0 0 0 3px #2f6fed30; }
+.qty { display: flex; justify-content: flex-end; gap: 1mm; }
+.qty .write { width: auto; flex: none; align-self: start; }
+.qty .write :is(textarea, input) { width: 0; min-width: 100%; height: 0; min-height: 100%; }
+.qty .write:has(:placeholder-shown) { min-width: 7mm; }
+.client-pick { all: unset; display: block; cursor: pointer; border-radius: 2px; }
+.client-pick:hover { box-shadow: 0 0 0 5px #2f6fed24; }
+.client-pick:focus-visible { box-shadow: 0 0 0 4px #2f6fed; }
+.client-pick .ask { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+
+/* The printer gets only the paper. This works for the button and for Ctrl+P, on a page or in a dialog. */
+@media print {
+  @page { size: A4; margin: 0; }
+  body:has(.paper-place) :not(:has(.paper-place), .paper-place, .paper-place *) { display: none !important; }
+  body:has(dialog[open] .paper-place) .paper-place:not(dialog .paper-place) { display: none !important; }
+  :has(.paper-place) { display: block !important; position: static !important; inset: auto; width: auto !important; max-width: none !important; height: auto !important; max-height: none !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; border: 0 !important; overflow: visible !important; transform: none !important; background: #fff !important; animation: none !important; box-shadow: none !important; }
+  .measure, .helper { display: none !important; }
+  .paper-place { max-width: none; margin: 0; }
+  .pages { transform: none; margin: 0; display: block; animation: none !important; }
+  .a4 { box-shadow: none; break-after: page; break-inside: avoid; }
+  .a4:last-child { break-after: auto; }
+  .write :is(textarea, input) { display: none; }
+  .write-ink { visibility: visible; }
+}

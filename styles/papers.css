@@ -1,0 +1,193 @@
+/* Margin: one wide column for the work, one narrow column for everything about it. */
+[data-design=margin] .a4 { font-family: Schibsted, Myanmar, sans-serif; font-variant-numeric: normal; padding: 14mm 15mm 10mm; --side: 43mm; }
+[data-design=margin] .p-head { display: grid; grid-template-columns: var(--side) minmax(0, 1fr); padding-bottom: 7mm; }
+[data-design=margin] .who { grid-column: 1 / -1; display: grid; grid-template-columns: var(--side) 1fr 58mm; padding-bottom: 13mm; }
+[data-design=margin] .who .name { font-weight: 700; font-size: 11pt; line-height: 1.25; padding-right: 4mm; }
+[data-design=margin] h1 { grid-column: 2; font-size: 45pt; line-height: 1; letter-spacing: -.035em; font-weight: 500; margin: 0 0 9mm -.7mm; }
+[data-design=margin] .side { grid-column: 1; padding-right: 6mm; display: grid; gap: 3mm; align-content: start; }
+[data-design=margin] .no { font-weight: 600; color: var(--c); }
+[data-design=margin] .facts { display: grid; gap: 2mm; }
+[data-design=margin] .client { grid-column: 2; }
+[data-design=margin] .client strong { font-size: 14pt; line-height: 1.3; font-weight: 600; }
+[data-design=margin] .title { grid-column: 2; font-size: 14pt; line-height: 1.3; font-weight: 600; margin-top: 9mm; }
+[data-design=margin] .p-later { padding-bottom: 9mm; }
+[data-design=margin] .p-later strong { width: calc(var(--side) - 6mm); }
+[data-design=margin] .p-body { margin-left: var(--side); }
+[data-design=margin] .row { column-gap: 3mm; }
+[data-design=margin][data-table=items] .row { grid-template-columns: minmax(0, 1fr) 19mm 21mm 25mm; }
+[data-design=margin][data-table=statement] .p-body { margin-left: 0; }
+[data-design=margin] .t-head { font-size: 8.5pt; color: var(--soft-ink); padding-bottom: 1.6mm; }
+[data-design=margin] .t-line { border-top: .2mm solid var(--hair); padding: 2.4mm 0 2.6mm; }
+[data-design=margin] .t-section { position: relative; height: 0; }
+[data-design=margin] .t-section { color: var(--c); font-weight: 600; line-height: 1.3; }
+[data-design=margin] .t-section .write, [data-design=margin] .t-section:not(:has(.write)) { translate: calc(var(--side) * -1) 2.4mm; width: calc(var(--side) - 5mm); }
+[data-design=margin] .b:has(.t-section) + .b .t-line { border-top: .45mm solid var(--ink); min-height: 15mm; }
+:is([data-design=margin], [data-design=docket])[data-table=statement] .what > * { display: inline; margin-right: 2mm; }
+[data-design=margin] .t-sum { border-top: .2mm solid var(--hair); padding: 2mm 0 7mm; color: var(--soft-ink); }
+[data-design=margin] .totals { padding-top: 0; }
+[data-design=margin] .sums { width: 100%; border-top: .45mm solid var(--ink); padding-top: 2mm; }
+[data-design=margin] .grand { padding-top: 3mm; }
+[data-design=margin] .grand > span { font-weight: 600; }
+[data-design=margin] .grand strong { font-size: 27pt; line-height: 1.1; letter-spacing: -.03em; font-weight: 600; color: var(--c); }
+[data-design=margin] .in-words { color: var(--soft-ink); }
+[data-design=margin] .note { display: grid; grid-template-columns: 26mm 1fr; padding-top: 6mm; }
+[data-design=margin] .note p { grid-column: 2; }
+[data-design=margin] .note h3 { grid-row: 1; }
+[data-design=margin] .note.more { padding-top: 1.4mm; }
+
+/* Engraved: a drawn frame, centred names, columns ruled by hand. */
+[data-design=engraved] .a4 { font-family: Newsreader, Myanmar, serif; font-size: 10.5pt; line-height: 1.4; padding: 19mm 20mm 14mm; --line: color-mix(in srgb, var(--c) 70%, #fff); }
+[data-design=engraved] .a4:not(.endless)::before { content: ''; position: absolute; inset: 8mm; border: .7mm double var(--c); outline: .2mm solid var(--c); outline-offset: -2.2mm; pointer-events: none; }
+[data-design=engraved] .p-head { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12mm; padding-bottom: 6mm; }
+[data-design=engraved] .who { grid-column: 1 / -1; text-align: center; padding-bottom: 6mm; }
+[data-design=engraved] .who .name { font: 400 31pt/1.1 Caslon, Myanmar, serif; color: var(--c); }
+[data-design=engraved] .who .logo { margin: 0 auto 3mm; object-position: center; }
+[data-design=engraved] .who > p:first-of-type { font-size: 11pt; margin-top: 1mm; }
+[data-design=engraved] .who .address { display: block; color: var(--soft-ink); font-size: 9.5pt; }
+[data-design=engraved] .who .address span + span::before { content: ', '; }
+[data-design=engraved] h1 { grid-column: 1 / -1; text-align: center; font: 400 21pt/1 Caslon, Myanmar, serif; padding: 3.2mm 0 3.4mm; border-block: .7mm double var(--c); margin-bottom: 7mm; }
+[data-design=engraved] .client strong { font-size: 13.5pt; }
+[data-design=engraved] .side { text-align: right; }
+[data-design=engraved] .side .no { font-size: 13.5pt; font-weight: 600; display: block; }
+[data-design=engraved] .facts div { display: flex; justify-content: flex-end; gap: 2mm; align-items: baseline; }
+[data-design=engraved] .facts dt { font-size: 9.5pt; }
+[data-design=engraved] .title { grid-column: 1 / -1; font: 400 17pt/1.25 Caslon, Myanmar, serif; margin-top: 7mm; text-align: center; }
+[data-design=engraved] .p-later { padding-bottom: 5mm; }
+[data-design=engraved] .p-later strong { font: 400 13pt/1 Caslon, Myanmar, serif; color: var(--c); }
+[data-design=engraved] .row { column-gap: 0; }
+[data-design=engraved] .row > span { padding: 1.8mm 2.5mm; border-left: .2mm solid var(--line); }
+[data-design=engraved] .row > span:last-child { border-right: .2mm solid var(--line); }
+[data-design=engraved] .t-head { border: .2mm solid var(--line); border-width: .5mm 0 .2mm; color: var(--c); font-size: 9.5pt; }
+[data-design=engraved] .t-line { border-bottom: .2mm solid color-mix(in srgb, var(--line) 45%, #fff); }
+[data-design=engraved] .detail { font-size: 9.5pt; }
+[data-design=engraved] .t-section { border: .2mm solid var(--line); border-top: 0; padding: 2.4mm 2.5mm 1.2mm; font: 400 13pt/1.2 Caslon, Myanmar, serif; color: var(--c); }
+[data-design=engraved] .t-sum { border: .2mm solid var(--line); border-width: 0 .2mm .2mm; padding: 1.4mm 2.5mm; }
+[data-design=engraved] .totals { padding-top: 0; border-top: .2mm solid var(--line); margin-top: -.2mm; grid-template-columns: 1fr 88mm; gap: 6mm; }
+[data-design=engraved] .in-words { order: -1; padding: 4mm 0 0; font-size: 10.5pt; }
+[data-design=engraved] .sums { width: auto; border: .2mm solid var(--line); border-top: 0; }
+[data-design=engraved] .sums p { padding: 1.3mm 2.5mm; }
+[data-design=engraved] .grand { border-top: .7mm double var(--c); color: var(--c); }
+[data-design=engraved] .grand strong { font: 400 20pt/1.15 Caslon, Myanmar, serif; }
+[data-design=engraved] .note { max-width: none; }
+[data-design=engraved] .note h3 { font: 400 13pt/1.3 Caslon, Myanmar, serif; color: var(--c); }
+[data-design=engraved] .p-foot { font-size: 9pt; padding-top: 3mm; }
+
+/* Block: a wall of colour with the one number everybody looks for. */
+[data-design=block] .a4 { font-family: Figtree, Myanmar, sans-serif; padding: 0 16mm 10mm; }
+[data-design=block] .p-head { margin: 0 -16mm; padding: 12mm 16mm 0; display: grid; grid-template-columns: 1fr auto; column-gap: 10mm; background: linear-gradient(var(--c), var(--c)) 0 0 / 100% calc(100% - var(--under)) no-repeat; color: #fff; --under: 19mm; }
+[data-design=block] .p-head :is(.label, dt) { color: #ffffffc4; }
+[data-design=block] .who .name { font: 800 17pt/1.1 Bricolage, Myanmar, sans-serif; }
+[data-design=block] .who .logo { background: #fff; padding: 2mm; border-radius: 1mm; }
+[data-design=block] .who p { margin-top: 1mm; color: #ffffffd9; }
+[data-design=block] .side { text-align: right; }
+[data-design=block] h1 { font: 600 17pt/1.1 Bricolage, Myanmar, sans-serif; }
+[data-design=block] .side .no { display: block; margin-top: 1mm; }
+[data-design=block] .hero { grid-column: 1 / -1; font: 600 17pt/1 Bricolage, sans-serif; padding: 10mm 0 8mm; }
+[data-design=block] .hero strong { font-size: 58pt; font-weight: 800; letter-spacing: -.04em; line-height: .9; margin-left: -.8mm; }
+[data-design=block] .client strong { font: 600 14pt/1.3 Bricolage, Myanmar, sans-serif; }
+[data-design=block] .facts { display: flex; gap: 9mm; justify-content: flex-end; text-align: right; }
+[data-design=block] .facts dd { font-weight: 600; white-space: nowrap; }
+[data-design=block] .client { min-height: 24mm; }
+[data-design=block] .title { grid-column: 1 / -1; min-height: var(--under); color: var(--ink); font: 600 16pt/1.2 Bricolage, Myanmar, sans-serif; padding: 7mm 0 4mm; margin-top: 5mm; }
+[data-design=block] .p-head:not(:has(.title)) { --under: 9mm; padding-bottom: 14mm; }
+[data-design=block] .p-later { margin: 0 -16mm 8mm; padding: 4.5mm 16mm; background: var(--c); color: #fff; }
+[data-design=block] .t-head { font-weight: 600; padding-bottom: 2mm; border-bottom: .9mm solid var(--ink); }
+[data-design=block] .t-line { padding: 2.1mm 0; border-bottom: .2mm solid var(--hair); }
+[data-design=block] .row b { font-size: 10pt; }
+[data-design=block] .amount { font-weight: 600; }
+[data-design=block] .t-section { font: 600 13pt/1.2 Bricolage, Myanmar, sans-serif; color: var(--c); padding: 5.5mm 0 1.6mm; border-bottom: .2mm solid var(--hair); }
+[data-design=block] .b:nth-child(2) .t-section { padding-top: 3.5mm; }
+[data-design=block] .t-sum { padding: 2mm 0; font-weight: 600; color: var(--c); }
+[data-design=block] .totals { padding-top: 6mm; }
+[data-design=block] .sums { width: 112mm; }
+[data-design=block] .grand { background: var(--c); color: #fff; margin-top: 2mm; padding: 3.6mm 5mm; }
+[data-design=block] .grand span { font-weight: 600; }
+[data-design=block] .grand strong { font: 800 22pt/1.1 Bricolage, sans-serif; letter-spacing: -.02em; }
+[data-design=block] .note { max-width: none; padding-top: 4mm; }
+[data-design=block] .note.more { padding-top: 1mm; }
+[data-design=block] .in-words { text-align: right; color: var(--soft-ink); }
+[data-design=block] .note h3 { font: 600 12pt/1.4 Bricolage, Myanmar, sans-serif; }
+
+/* Side: the names live in a soft column, the work has the quiet white part. */
+[data-design=rail] .a4 { font-family: Jost, Myanmar, sans-serif; font-size: 10.5pt; line-height: 1.4; padding: 17mm 15mm 10mm 76mm; }
+[data-design=rail] .a4:not(.endless) { background: linear-gradient(90deg, color-mix(in srgb, var(--c) 11%, #fff) 62mm, #fff 62mm); }
+[data-design=rail] .p-head { min-height: 34mm; padding-bottom: 6mm; }
+[data-design=rail] .rail { position: absolute; left: 13mm; top: 17mm; bottom: 12mm; width: 42mm; display: flex; flex-direction: column; gap: 9mm; color: color-mix(in srgb, var(--c) 78%, #000); overflow-wrap: anywhere; }
+[data-design=rail] .rail :is(.label, dt) { color: color-mix(in srgb, var(--c) 72%, #444); font-size: 9pt; }
+[data-design=rail] .rail .name { font: 400 21pt/1.12 Marcellus, Myanmar, serif; }
+[data-design=rail] .rail > .logo { max-width: 42mm; }
+[data-design=rail] .rail > p { margin-top: -7mm; }
+[data-design=rail] .client strong { font-weight: 500; font-size: 12pt; line-height: 1.3; display: block; }
+[data-design=rail] .facts { display: grid; gap: 3mm; }
+[data-design=rail] .pay p + p { white-space: pre-line; }
+[data-design=rail] .ours { margin-top: auto; font-size: 9.5pt; }
+[data-design=rail] h1 { font: 400 36pt/1 Marcellus, Myanmar, serif; color: var(--c); margin-left: -.6mm; }
+[data-design=rail] .p-head > .no { display: block; margin-top: 2.5mm; color: var(--soft-ink); }
+[data-design=rail] .title { font: 400 16pt/1.25 Marcellus, Myanmar, serif; margin-top: 13mm; }
+[data-design=rail] .p-later { min-height: 13mm; position: static; }
+[data-design=rail] .p-later :is(strong, span:last-child) { position: absolute; left: 13mm; width: 42mm; margin: 0; color: color-mix(in srgb, var(--c) 78%, #000); }
+[data-design=rail] .p-later strong { top: 17mm; font: 400 14pt/1.2 Marcellus, Myanmar, serif; }
+[data-design=rail] .p-later span:last-child { top: 31mm; }
+[data-design=rail] .row { grid-template-columns: minmax(0, 1fr) 19mm 20mm 23mm; column-gap: 3mm; }
+[data-design=rail][data-table=receipt] .row { grid-template-columns: minmax(0, 1fr) 33mm 22mm 25mm; column-gap: 2mm; }
+[data-design=rail][data-table=statement] .row { grid-template-columns: minmax(0, 1fr) 15mm 21mm 21mm 22mm; column-gap: 2mm; }
+[data-design=rail] .t-head { color: var(--soft-ink); font-size: 9pt; padding-bottom: 1mm; }
+[data-design=rail] .row b { font-weight: 500; }
+[data-design=rail] .detail { font-size: 9.5pt; }
+[data-design=rail] .t-line { padding: 2mm 0; }
+[data-design=rail] .t-section { font: 400 13pt/1.3 Marcellus, Myanmar, serif; color: var(--c); padding: 4mm 0 .5mm; }
+[data-design=rail] .t-sum { color: var(--c); border-top: .2mm solid color-mix(in srgb, var(--c) 40%, #fff); padding: 1.4mm 0 2.5mm; }
+[data-design=rail] .totals { padding-top: 4mm; }
+[data-design=rail] .sums { width: 100%; border-top: .3mm solid var(--c); padding-top: 2mm; }
+[data-design=rail] .grand { padding-top: 3mm; }
+[data-design=rail] .grand span { font-size: 13pt; }
+[data-design=rail] .grand strong { font: 400 28pt/1.1 Marcellus, serif; color: var(--c); }
+[data-design=rail] .in-words { color: var(--soft-ink); }
+[data-design=rail] .note { max-width: none; }
+[data-design=rail] .note h3 { font: 400 13pt/1.4 Marcellus, Myanmar, serif; color: var(--c); }
+[data-design=rail] .sign { gap: 8mm; }
+
+/* Docket: a form with boxes. Small rows, so forty lines of goods stay on two pages. */
+[data-design=docket] .a4 { font-family: Public, Myanmar, sans-serif; font-size: 8.75pt; line-height: 1.4; padding: 11mm 12mm 8mm; --hair: #1b1a1938; }
+[data-design=docket] .p-head { display: grid; grid-template-columns: 1fr 1fr; border: .35mm solid var(--ink); margin-bottom: 4mm; }
+[data-design=docket] .p-head > * { padding: 3mm 3.5mm; }
+[data-design=docket] .who .name { font-weight: 700; font-size: 14pt; line-height: 1.2; }
+[data-design=docket] .who { border-right: .2mm solid var(--ink); }
+[data-design=docket] .side { background: var(--c); color: #fff; display: flex; flex-direction: column; justify-content: space-between; }
+[data-design=docket] h1 { font-weight: 600; font-size: 14pt; line-height: 1.2; }
+[data-design=docket] .side .no { font: 500 19pt/1.1 Commit, monospace; letter-spacing: -.03em; }
+[data-design=docket] .side .version { font-size: 9pt; letter-spacing: 0; }
+[data-design=docket] .client { border-top: .2mm solid var(--ink); border-right: .2mm solid var(--ink); }
+[data-design=docket] .client strong { font-size: 11pt; }
+[data-design=docket] .p-head > .facts { border-top: .2mm solid var(--ink); display: grid; grid-template-columns: 1fr 1fr; padding: 0; }
+[data-design=docket] .facts div { padding: 3mm 3.5mm; }
+[data-design=docket] .facts div + div { border-left: .2mm solid var(--ink); }
+[data-design=docket] .facts div:nth-child(3) { border-left: 0; border-top: .2mm solid var(--ink); grid-column: 1 / -1; }
+[data-design=docket] .facts dd { font: 500 10pt/1.4 Commit, monospace; letter-spacing: -.02em; }
+[data-design=docket] .title { grid-column: 1 / -1; border-top: .2mm solid var(--ink); font-weight: 600; font-size: 10pt; padding-block: 2mm; }
+[data-design=docket] .p-later { border: .35mm solid var(--ink); padding: 2mm 3.5mm; margin-bottom: 4mm; }
+[data-design=docket] .row { column-gap: 3mm; padding-inline: 3.5mm; }
+[data-design=docket] .t-head { background: var(--ink); color: #fff; padding-block: 1.4mm; font-weight: 600; }
+[data-design=docket] .t-line { padding-block: 1.05mm; border: solid var(--hair); border-width: 0 .2mm .2mm; }
+[data-design=docket] .row b { font-weight: 600; }
+[data-design=docket] .b:nth-child(odd) .t-line { background: #f4f4f3; }
+[data-design=docket] .t-line > span:not(.what) { font-family: Commit, monospace; letter-spacing: -.03em; }
+[data-design=docket][data-table=items] .what { padding-left: 8mm; }
+[data-design=docket][data-table=items] .t-head > span:first-child { padding-left: 8mm; }
+[data-design=docket] .t-line[data-n]::before { content: attr(data-n); position: absolute; font: 400 8pt/1.55 Commit, monospace; color: var(--soft-ink); }
+[data-design=docket] .detail { font-size: 8pt; }
+[data-design=docket] .t-section { background: color-mix(in srgb, var(--c) 14%, #fff); font-weight: 600; padding: 1.4mm 3.5mm; border: solid var(--hair); border-width: 0 .2mm .2mm; }
+[data-design=docket] .t-sum { padding: 1.4mm 3.5mm; font-weight: 600; border: solid var(--ink); border-width: .2mm .2mm .35mm; }
+[data-design=docket] .totals { padding-top: 0; margin-top: -.2mm; grid-template-columns: 1fr 96mm; gap: 0; border: .35mm solid var(--ink); }
+[data-design=docket] .in-words { order: -1; padding: 3mm 3.5mm; }
+[data-design=docket] .sums { width: auto; display: flex; flex-direction: column; border-left: .2mm solid var(--ink); }
+[data-design=docket] .sums p { padding: 1.2mm 3.5mm; }
+[data-design=docket] .sums p span:last-child, [data-design=docket] .grand strong { font-family: Commit, monospace; letter-spacing: -.03em; }
+[data-design=docket] .sums .grand { flex: 1; align-items: center; background: var(--c); color: #fff; padding-block: 2.4mm; }
+[data-design=docket] .grand strong { font-size: 17pt; line-height: 1.1; font-weight: 600; }
+[data-design=docket] .note { padding-top: 3mm; max-width: none; }
+[data-design=docket] .sign { gap: 0; padding-top: 4mm; }
+[data-design=docket] .sign p { border: .2mm solid var(--ink); padding: 13mm 3.5mm 2mm; }
+[data-design=docket] .sign p + p { border-left: 0; }
+[data-design=docket] .sign i { display: none; }
+[data-design=docket] .p-foot { padding-top: 2mm; }

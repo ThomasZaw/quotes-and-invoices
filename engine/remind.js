@@ -1,0 +1,49 @@
+import { longDate } from './dates.js';
+import { format, sum } from './money.js';
+import { daysLate } from './reports.js';
+import { openOf } from './state.js';
+
+export const TONE_NAMES = { friendly: 'Friendly', firm: 'Firm', final: 'Last reminder' };
+export const toneFor = (days) => (days > 45 ? 'final' : days > 14 ? 'firm' : 'friendly');
+
+const count = (n, one) => `${n} ${n === 1 ? one : `${one}s`}`;
+
+// The words to send. Every tone names the papers, the amount and how to pay, so nobody has to ask.
+export function reminderText({ tone, client, settings, invoices, today }) {
+  const late = invoices.filter((invoice) => invoice.due < today);
+  const total = `${format(sum(late, openOf))} Ks`;
+  const oldest = Math.max(...late.map((invoice) => daysLate(invoice, today)));
+  const list = late
+    .map(
+      (i) =>
+        `${i.no}: ${format(openOf(i))} Ks, due ${longDate(i.due)} (${count(daysLate(i, today), 'day')} ago)`,
+    )
+    .join('\n');
+  const one = late.length === 1;
+  const name = client.contact || client.name;
+
+  const words = {
+    friendly: [
+      `Hello ${name},`,
+      `I hope you are well. This is a small reminder about ${one ? 'one invoice' : `${late.length} invoices`} from us.`,
+      list,
+      `The total is ${total}. If you already paid, thank you, and please send us the slip so we can close it.`,
+    ],
+    firm: [
+      `Dear ${name},`,
+      `${one ? 'The invoice below is' : 'The invoices below are'} past the agreed date.`,
+      list,
+      `Please pay ${total} within 3 days, or tell us the day we can expect it. If something is wrong with ${one ? 'the invoice' : 'an invoice'}, tell us today and we will fix it.`,
+    ],
+    final: [
+      `Dear ${name},`,
+      `We wrote to you before about ${one ? 'this invoice' : 'these invoices'}. The oldest is now ${count(oldest, 'day')} late.`,
+      list,
+      `Please pay the full amount of ${total} within 7 days. Until then we have to stop new work and deliveries. If you need to pay in parts, call us this week and we will agree on dates.`,
+    ],
+  };
+  const pay = settings.payTo && `How to pay:\n${settings.payTo}`;
+  return [...words[tone], pay, `${settings.signer}\n${settings.name}, ${settings.phone}`]
+    .filter(Boolean)
+    .join('\n\n');
+}
