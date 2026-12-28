@@ -105,7 +105,8 @@ The rules are tested by `npm test`. The screens and the PDF pages were checked i
 - [x] The same with the longest names and addresses, eight payment lines and amounts over 4,000,000,000 Ks. No number is broken over two lines
 - [x] No sideways scroll at 360, 390, 768, 1280 and 1440 px
 - [ ] Printed on a real printer
-- [ ] Used on a real phone, and in Safari and Firefox
+- [x] Every main page opens in WebKit, the engine of Safari, at computer and iPhone size
+- [ ] Used on a real phone, and in Firefox
 - [x] A second review of the code, by another AI (Codex)
 - [x] A third look, with a failing test or a browser script before each fix
 - [ ] A review by an accountant
