@@ -84,9 +84,11 @@ export const repeatOf = (plan, settings, today) =>
   });
 
 const text = (value) => (typeof value === 'string' ? value : '');
-const amount = (value) => (Number.isSafeInteger(value) && value >= 0 && value <= LIMIT ? value : 0);
+// null means that something unclear was typed. It stays null, so the paper cannot be finished with a 0.
+const amount = (value) =>
+  value === null || (Number.isSafeInteger(value) && value >= 0 && value <= LIMIT) ? value : 0;
 const offFrom = (off) =>
-  off && Number.isFinite(off.value)
+  off && (off.value === null || Number.isFinite(off.value))
     ? { kind: off.kind === 'percent' ? 'percent' : 'amount', value: off.value }
     : null;
 
@@ -126,7 +128,7 @@ export function readDraft(book, raw, today) {
     date: isDate(raw.date) ? raw.date : today,
     until: isDate(raw.until) ? raw.until : base.until,
     off: offFrom(raw.off),
-    rate: Number.isFinite(raw.rate) ? raw.rate : 0,
+    rate: raw.rate === null || Number.isFinite(raw.rate) ? raw.rate : 0,
     design: DESIGNS.includes(raw.design) ? raw.design : base.design,
     colour: text(raw.colour) || base.colour,
     terms: TERMS[raw.terms] ? Number(raw.terms) : base.terms,

@@ -25,13 +25,14 @@ const DAYS = Object.entries(TERMS).map(([days, text]) => [Number(days), text]);
 // A discount is a percent or an amount. The same small form works for one line and for the whole paper.
 export function Discount({ label, off, onChange }) {
   const kind = off?.kind ?? 'percent';
-  const set = (value) => onChange(value ? { kind, value } : off && { kind, value: 0 });
+  const set = (value) =>
+    onChange(value || value === null ? { kind, value } : off && { kind, value: 0 });
   return html`<div class="field"><span>${label}</span><div class="discount">
     ${
       kind === 'percent'
-        ? html`<${Decimal} value=${off?.value || ''} onInput=${set} most=${100}
+        ? html`<${Decimal} value=${off?.value || ''} onInput=${set} most=${100} unclear=${null}
           aria-label=${`${label} in percent`} />`
-        : html`<${Money} value=${off?.value} onInput=${set} aria-label=${`${label} in kyats`} />`
+        : html`<${Money} value=${off?.value} onInput=${set} unclear=${null} aria-label=${`${label} in kyats`} />`
     }
     <${Pick} small label="Kind of discount" value=${kind}
       onPick=${(next) => onChange({ kind: next, value: 0 })} options=${[
@@ -52,7 +53,7 @@ export function LineTools({ draft, line, lines, setActive, add }) {
       lines="3" maxlength="900" placeholder="What is inside, sizes, colours" />
     <${Discount} label="Discount on this line" off=${line.off} onChange=${set('off')} />
     <${Money} label="What it costs you, each" hint="Never on the paper. For your profit."
-      value=${line.cost} showZero onInput=${(n, isEmpty) =>
+      value=${line.cost} showZero unclear=${null} onInput=${(n, isEmpty) =>
       lines.set(line.id, { cost: isEmpty ? null : n })} />
     ${draft.kind === 'quote' && html`<${Switch} label="Option: the client can choose it"
       on=${line.optional} onChange=${set('optional')} />`}
@@ -104,8 +105,8 @@ export function MoneyFields({ draft, change }) {
   return html`<${Discount} label="Discount on everything" off=${draft.off}
     onChange=${(off) => change({ off })} />
     <${Decimal} label="Tax, %" value=${draft.rate}
-      onInput=${(rate) => change({ rate })} most=${100}
-      hint=${draft.rate ? '' : 'No tax on this paper.'} />`;
+      onInput=${(rate) => change({ rate })} most=${100} unclear=${null}
+      hint=${draft.rate !== 0 ? '' : 'No tax on this paper.'} />`;
 }
 
 // Lines of the order that the client no longer wants.

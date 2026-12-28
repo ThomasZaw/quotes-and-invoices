@@ -55,6 +55,8 @@
 [data-design=engraved] .p-later { padding-bottom: 5mm; }
 [data-design=engraved] .p-later strong { font: 400 13pt/1 Caslon, Myanmar, serif; color: var(--c); }
 [data-design=engraved] .row { column-gap: 0; }
+[data-design=engraved][data-table=receipt] .row { grid-template-columns: minmax(0, 1fr) 41mm 27mm 33mm; }
+[data-design=engraved][data-table=statement] .row { grid-template-columns: minmax(0, 1fr) 18mm 31mm 31mm 32mm; }
 [data-design=engraved] .row > span { padding: 1.8mm 2.5mm; border-left: .2mm solid var(--line); }
 [data-design=engraved] .row > span:last-child { border-right: .2mm solid var(--line); }
 [data-design=engraved] .t-head { border: .2mm solid var(--line); border-width: .5mm 0 .2mm; color: var(--c); font-size: 9.5pt; }
@@ -115,6 +117,12 @@
 [data-design=rail] .rail { position: absolute; left: 13mm; top: 17mm; bottom: 12mm; width: 42mm; display: flex; flex-direction: column; gap: 9mm; color: color-mix(in srgb, var(--c) 78%, #000); overflow-wrap: anywhere; }
 [data-design=rail] .rail :is(.label, dt) { color: color-mix(in srgb, var(--c) 72%, #444); font-size: 9pt; }
 [data-design=rail] .rail .name { font: 400 21pt/1.12 Marcellus, Myanmar, serif; }
+[data-design=rail] .rail.tight { gap: 4mm; font-size: 8.5pt; line-height: 1.25; }
+[data-design=rail] .rail.tight .name { font-size: 14pt; }
+[data-design=rail] .rail.tight > p { margin-top: -3mm; }
+[data-design=rail] .rail.tight .client strong { font-size: 10pt; }
+[data-design=rail] .rail.tight .facts { gap: 1.5mm; }
+[data-design=rail] .rail.tight :is(.label, dt, .ours) { font-size: 8pt; }
 [data-design=rail] .rail > .logo { max-width: 42mm; }
 [data-design=rail] .rail > p { margin-top: -7mm; }
 [data-design=rail] .client strong { font-weight: 500; font-size: 12pt; line-height: 1.3; display: block; }
@@ -125,12 +133,13 @@
 [data-design=rail] .p-head > .no { display: block; margin-top: 2.5mm; color: var(--soft-ink); }
 [data-design=rail] .title { font: 400 16pt/1.25 Marcellus, Myanmar, serif; margin-top: 13mm; }
 [data-design=rail] .p-later { min-height: 13mm; position: static; }
-[data-design=rail] .p-later :is(strong, span:last-child) { position: absolute; left: 13mm; width: 42mm; margin: 0; color: color-mix(in srgb, var(--c) 78%, #000); }
-[data-design=rail] .p-later strong { top: 17mm; font: 400 14pt/1.2 Marcellus, Myanmar, serif; }
-[data-design=rail] .p-later span:last-child { top: 31mm; }
-[data-design=rail] .row { grid-template-columns: minmax(0, 1fr) 19mm 20mm 23mm; column-gap: 3mm; }
+[data-design=rail] .p-later .rail { gap: 3mm; }
+[data-design=rail] .p-later span { margin: 0; white-space: normal; }
+[data-design=rail] .p-later strong { font: 400 14pt/1.2 Marcellus, Myanmar, serif; }
+[data-design=rail][data-table=items] .row { grid-template-columns: minmax(0, 1fr) 19mm 20mm 23mm; column-gap: 3mm; }
 [data-design=rail][data-table=receipt] .row { grid-template-columns: minmax(0, 1fr) 33mm 22mm 25mm; column-gap: 2mm; }
-[data-design=rail][data-table=statement] .row { grid-template-columns: minmax(0, 1fr) 15mm 21mm 21mm 22mm; column-gap: 2mm; }
+[data-design=rail][data-table=statement] .row { grid-template-columns: minmax(0, 1fr) 14mm 23mm 23mm 23mm; column-gap: 1.5mm; }
+[data-design=rail][data-table=statement] .t-line > span:not(.what) { font-size: 9.5pt; line-height: 1.55; }
 [data-design=rail] .t-head { color: var(--soft-ink); font-size: 9pt; padding-bottom: 1mm; }
 [data-design=rail] .row b { font-weight: 500; }
 [data-design=rail] .detail { font-size: 9.5pt; }

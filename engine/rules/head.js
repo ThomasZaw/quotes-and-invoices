@@ -1,5 +1,5 @@
 import { clean } from './check.js';
-import { DESIGNS } from './setup.js';
+import { DESIGNS, isColour } from './setup.js';
 
 const FROM = ['name', 'line', 'address', 'phone', 'email', 'payTo', 'signer', 'logo', 'taxName'];
 const TO = ['name', 'contact', 'address', 'phone', 'email'];
@@ -14,7 +14,7 @@ export function headOf(book, draft) {
     to: pick(clients[draft.client], TO),
     from: pick(settings, FROM),
     design: DESIGNS.includes(draft.design) ? draft.design : settings.design,
-    colour: draft.colour ?? settings.colour,
+    colour: isColour(draft.colour) ? draft.colour : settings.colour,
     title: clean(draft.title, 120),
     notes: clean(draft.notes, 3000),
   };

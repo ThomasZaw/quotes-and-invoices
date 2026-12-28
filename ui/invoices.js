@@ -118,6 +118,12 @@ function Monthly({ plans }) {
       rules.issueRepeat,
       { repeat: plan.id, month, date: today },
       `${plan.id}-${month}`,
+      {
+        still: ({ repeats }) =>
+          repeats[plan.id].version === plan.version
+            ? ''
+            : 'This monthly invoice was changed in another window. Look at it again.',
+      },
     );
     if (saved) say(`${book.invoices.get(saved).no} is ready`);
   };

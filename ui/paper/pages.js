@@ -13,8 +13,11 @@ const heightOf = (element) => element.getBoundingClientRect().height;
 export function Pages({ paper, logo, edit, tick }) {
   const design = DESIGNS[paper.design];
   const { Head, Later, Foot, skipPay } = design;
-  const blocks = blocksOf(paper, { edit, tick, skipPay });
-  const plain = edit ? blocksOf(paper, { skipPay }) : blocks;
+  // 1: no room in the side column for the payment lines. 2: also smaller letters.
+  const [full, setFull] = useState(0);
+  const inHead = skipPay && !full;
+  const blocks = blocksOf(paper, { edit, tick, skipPay: inHead });
+  const plain = edit ? blocksOf(paper, { skipPay: inHead }) : blocks;
   const measure = useRef();
   const outside = useRef();
   const [pages, setPages] = useState(() => [blocks.map((_, i) => i)]);
@@ -34,12 +37,13 @@ export function Pages({ paper, logo, edit, tick }) {
     // A paper in a dialog has no size until the dialog opens.
     if (!isVisible) return;
     const [first, next, all] = measure.current.children;
+    setFull(fullOf(first.querySelector('.rail')));
     const roomOf = (page) => heightOf(page.querySelector('.p-body')) - 1;
     const [head, ...rows] = [...all.querySelector('.p-body').children].map(heightOf);
     const sized = plain.map((block, i) => ({ height: rows[i], row: block.row, glue: block.glue }));
     const now = paginate(sized, { first: roomOf(first), next: roomOf(next), head });
     if (!same(now, pages)) setPages(now);
-  }, [paper, fonts, design, isVisible]);
+  }, [paper, fonts, design, isVisible, full]);
 
   useLayoutEffect(() => {
     const watch = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
@@ -64,7 +68,8 @@ export function Pages({ paper, logo, edit, tick }) {
       ${known.map((page, i) =>
         sheet(
           html`
-        ${i ? html`<${Later} paper=${paper} />` : html`<${Head} paper=${paper} logo=${logo} edit=${edit} />`}
+        ${i ? html`<${Later} paper=${paper} />` : html`<${Head} paper=${paper} logo=${logo} edit=${edit}
+          full=${full} />`}
         <div class="p-body">
           ${page.some((index) => blocks[index].row) && html`<div role="table" aria-label=${paper.heading}>
             <${TableHead} paper=${paper} />${page.filter((index) => blocks[index].row).map(put)}</div>`}
@@ -90,6 +95,13 @@ export function Pages({ paper, logo, edit, tick }) {
       )}
     </div></div>
   </div>`;
+}
+
+function fullOf(column) {
+  if (!column) return 0;
+  const over = column.scrollHeight - column.clientHeight - 1;
+  const pay = column.querySelector('.pay');
+  return over <= 0 ? 0 : over <= (pay ? heightOf(pay) : 0) ? 1 : 2;
 }
 
 // Between a new line and the next measuring, the pages know too many or too few rows.

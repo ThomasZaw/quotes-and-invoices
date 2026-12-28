@@ -1,12 +1,16 @@
 import { checkEntries } from './ledger.js';
 import { NotAllowed } from './rules/check.js';
-import { apply, emptyBook, lastMoney, rebuild } from './state.js';
+import { tryOut } from './replay.js';
+import { apply, checkBook, emptyBook, lastMoney, rebuild } from './state.js';
 
 // Keeps the records in the browser (IndexedDB) and gives the screen an office that is always up to date.
 // Drafts have their own drawer, because a draft may change and a record may not.
 
 export const OLD_FORM =
   'The money of this client changed in another window. Close this form and open it again.';
+export const NEW_WORK =
+  'Somebody worked in another window after you opened this question. Look at it first, then try again.';
+const REPLACED = 'This office was replaced in another window. Load the page again.';
 
 const wait = (request) =>
   new Promise((resolve, reject) => {
@@ -37,6 +41,8 @@ export async function openOffice(name) {
   let book = emptyBook();
   let drafts = [];
   let lastKey = 0;
+  let firstKey;
+  let broken = null;
 
   const tell = () => listeners.forEach((listener) => listener());
   const oneAtATime = (work) => navigator.locks.request(name, work);
@@ -46,11 +52,18 @@ export async function openOffice(name) {
     const transaction = db.transaction(['records', 'drafts']);
     const store = transaction.objectStore('records');
     const range = IDBKeyRange.lowerBound(lastKey, true);
-    const [keys, records, pencil] = await Promise.all([
+    const [[first], keys, records, pencil] = await Promise.all([
+      wait(store.getAllKeys(undefined, 1)),
       wait(store.getAllKeys(range)),
       wait(store.getAll(range)),
       wait(transaction.objectStore('drafts').getAll()),
     ]);
+    // A restore gives every record a new key. If the first one is another one, all I know is old.
+    if (firstKey !== undefined && first !== firstKey) {
+      globalThis.location?.reload();
+      throw new NotAllowed(REPLACED);
+    }
+    firstKey = first;
     records.forEach((record) => apply(book, record));
     lastKey = Math.max(lastKey, keys.at(-1) ?? 0);
     drafts = pencil;
@@ -74,8 +87,28 @@ export async function openOffice(name) {
     await finished(transaction);
   }
 
-  tabs.onmessage = ({ data }) => (data === 'reset' ? location.reload() : catchUp());
-  await catchUp();
+  // What is stored now, in a few letters. A question like "Replace everything?" is about one mark.
+  async function mark() {
+    const transaction = db.transaction(['records', 'drafts']);
+    const [keys, pencil] = await Promise.all([
+      wait(transaction.objectStore('records').getAllKeys()),
+      wait(transaction.objectStore('drafts').getAll()),
+    ]);
+    return JSON.stringify([keys.at(-1) ?? 0, pencil.map(({ id, at }) => [id, at])]);
+  }
+
+  tabs.onmessage = ({ data }) => {
+    if (data === 'reset') location.reload();
+    else if (!broken) catchUp().catch(console.error);
+  };
+  try {
+    await catchUp();
+    checkBook(book);
+  } catch (error) {
+    // The records are there but they do not add up. The screen offers a download and a restore.
+    console.error(error);
+    broken = error;
+  }
 
   return {
     get book() {
@@ -84,7 +117,23 @@ export async function openOffice(name) {
     get drafts() {
       return drafts;
     },
-    isEmpty: () => !book.seen.size,
+    get broken() {
+      return broken;
+    },
+    mark,
+
+    // Fills a new office once. If two windows open it together, the second one keeps what is there.
+    startWith: (make) =>
+      oneAtATime(async () => {
+        await catchUp();
+        if (book.seen.size) return false;
+        const { records, drafts: pencil } = make();
+        rebuild(records);
+        await write(records, { pencil });
+        await catchUp();
+        tabs.postMessage('new');
+        return true;
+      }),
 
     listen(listener) {
       listeners.add(listener);
@@ -94,16 +143,27 @@ export async function openOffice(name) {
     // Checks the rule against the newest office, saves the record, then shows it.
     // since: the client of a form and their last money record when the form opened. If it is another one
     // now, somebody worked in a second window, and the form shows old numbers.
+    // still: looks at the newest office and says what is not true any more, or nothing.
     // draft: the draft this paper is made from. It leaves its drawer in the same step.
-    run: (rule, input, id = crypto.randomUUID(), { since, draft } = {}) =>
+    run: (rule, input, id = crypto.randomUUID(), { since, still, draft } = {}) =>
       oneAtATime(async () => {
         await catchUp();
         if (book.seen.has(id)) return id;
         if (since && since.last !== lastMoney(book, since.client)) throw new NotAllowed(OLD_FORM);
         if (draft && draft.at !== drafts.find((stored) => stored.id === draft.id)?.at)
           throw new NotAllowed('This draft was changed in another window. Look at it again.');
+        const wrong = still?.(book);
+        if (wrong) throw new NotAllowed(wrong);
         const record = { id, at: Date.now(), ...rule(book, input) };
         checkEntries(record);
+        try {
+          tryOut(book, record);
+        } catch (error) {
+          console.error(error);
+          throw new NotAllowed(
+            'This was not saved, because it could not be opened again. Check every field.',
+          );
+        }
         await write([record], { drop: draft?.id });
         await catchUp();
         tabs.postMessage('new');
@@ -112,6 +172,7 @@ export async function openOffice(name) {
 
     addDraft: (draft) =>
       oneAtATime(async () => {
+        await catchUp();
         await write([], { pencil: [{ ...draft, at: Date.now() }] });
         await catchUp();
         tabs.postMessage('new');
@@ -132,6 +193,7 @@ export async function openOffice(name) {
       }),
     dropDraft: (id) =>
       oneAtATime(async () => {
+        await catchUp();
         await write([], { drop: id });
         await catchUp();
         tabs.postMessage('new');
@@ -146,12 +208,16 @@ export async function openOffice(name) {
     },
 
     // The new records are built into a full office first. If anything is wrong, nothing is replaced.
-    replaceWith: ({ records, drafts: pencil }) =>
+    // seen: the mark from when the question was asked. New work after that is never thrown away.
+    replaceWith: ({ records, drafts: pencil }, seen) =>
       oneAtATime(async () => {
         rebuild(records);
+        if (seen && seen !== (await mark())) throw new NotAllowed(NEW_WORK);
         await write(records, { clear: true, pencil });
         book = emptyBook();
         lastKey = 0;
+        firstKey = undefined;
+        broken = null;
         await catchUp();
         tabs.postMessage('reset');
       }),

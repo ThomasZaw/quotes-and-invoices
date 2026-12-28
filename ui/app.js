@@ -1,8 +1,10 @@
 import { Component, html, render, useEffect, useState } from '../vendor/preact-htm.js';
 import { openOffice } from '../engine/log.js';
 import * as rules from '../engine/rules/index.js';
+import { emptyBook } from '../engine/state.js';
 import { buildSample } from '../samples/build.js';
 import { COMPANIES } from '../samples/companies.js';
+import { Rescue } from './backup.js';
 import { Clients } from './clients.js';
 import { Editor } from './editor.js';
 import { Invoices } from './invoices.js';
@@ -83,6 +85,14 @@ function App() {
   </div>`;
 }
 
+// The first record of an empty office.
+const ownOffice = () => ({
+  records: [
+    { id: crypto.randomUUID(), at: Date.now(), ...rules.settings(emptyBook(), { name: 'My company' }) },
+  ],
+  drafts: [],
+});
+
 async function start() {
   const root = document.querySelector('#app');
   const wanted = new URLSearchParams(location.search).get('company');
@@ -90,12 +100,10 @@ async function start() {
   const company = COMPANIES[wanted] || wanted === 'own' ? wanted : 'studio';
   try {
     const log = await openOffice(`zx-papers-${company}`);
-    if (log.isEmpty()) {
-      if (company === 'own') {
-        await log.run(rules.settings, { name: 'My company' });
-        location.hash = '/setup';
-      } else await log.replaceWith(buildSample(COMPANIES[company]));
-    }
+    if (log.broken) return render(html`<${Rescue} log=${log} company=${company} />`, root);
+    const isOwn = company === 'own';
+    const isNew = await log.startWith(isOwn ? ownOffice : () => buildSample(COMPANIES[company]));
+    if (isNew && isOwn) location.hash = '/setup';
     // Ask the browser not to clean up our records when the disk is full.
     navigator.storage?.persist?.();
     // The look must be there before the first screen, or a dark office flashes white.

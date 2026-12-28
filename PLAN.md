@@ -25,7 +25,9 @@ press Make -> check the rules -> save one record with a number -> balance, repor
 
 The id of a form is made when it opens, so a double tap saves once. The paper keeps its own copy of the company and client details.
 
-A backup is not trusted. Every record in it goes through its own rule again, and must come out exactly the same.
+A backup is not trusted. Every record in it goes through its own rule again, and must come out exactly the same. The file also has a sum of everything in it, for the parts that no rule can check.
+
+A new record is tried on a copy of the office first. If it could not be opened again tomorrow, it is not saved.
 
 ## Money rules
 
@@ -40,7 +42,8 @@ A backup is not trusted. Every record in it goes through its own rule again, and
 - The credit of a client is one pot. Money in it no longer belongs to one receipt.
 - A reminder takes off the credit first. The last reminder is always your choice, never automatic.
 - A change order cannot make the tax lower than what the invoices already asked for.
-- Only a quotation can have a date in the future.
+- Only a quotation can have a date in the future. The day is the day in Yangon, also on a computer with another time zone.
+- A number that is not clear, like 45.000, is never read as 45 or as 0. The paper waits until it is clear.
 - A number is given when a paper is finished. It is never used twice, and a skipped number needs a reason.
 - Number letters stay with the first kind of paper that used them.
 
@@ -70,13 +73,24 @@ A backup is not trusted. Every record in it goes through its own rule again, and
 | The computer stops while saving | The paper is saved whole or not at all. The draft is still there |
 | A draft cannot be saved | It says so, keeps your words and tries again every few seconds |
 | Two windows change one draft | Both changes stay. A finished or deleted draft does not come back |
+| Two windows change the company or a client | Only the typed fields are saved. If both typed in the same field, the second one is told |
+| The order changes while a change order or invoice is open | It is refused until you have seen the new total |
 | Two windows record the same payment | The second one is refused, and you open the form again |
 | The price is wrong on a finished invoice | A credit note takes it off. The invoice stays in the list |
 | A payment was typed for the wrong client | Take it back with a reason. The receipt number stays used |
 | Its credit was already used | It can be taken back only while the pot still has enough. The form shows both parts first |
 | The client says yes after the last day | It asks before the old price is used |
+| Somebody works while the restore question is open | The restore is refused, so new work is not lost |
+| The saved records cannot be opened | A screen offers to download them and to bring back a backup |
 | A backup file is broken | It is refused, and nothing is replaced |
 | Browser data deleted | Only a backup file brings it back |
+
+## Not built
+
+- Taking back a use of credit or a refund. Only a payment can be taken back
+- Two computers with one office, passwords, staff rights
+- Another currency, and the text of the papers in Burmese
+- More than 8 lines in "How to pay" and 14 lines in one description. The form says so
 
 ## Done means
 
@@ -88,8 +102,10 @@ The rules are tested by `npm test`. The screens and the PDF pages were checked i
 - [x] A whole day works on screen at 1280 and at 390 px, and the screens match the records after each job
 - [x] Double tap, two windows, full disk, midnight, broken draft, broken backup, reload in the middle, no internet
 - [x] Five designs and all seven papers printed to PDF, with 1 to 60 lines, 60 earlier invoices and very long notes. No row lost, no page too full
+- [x] The same with the longest names and addresses, eight payment lines and amounts over 4,000,000,000 Ks. No number is broken over two lines
 - [x] No sideways scroll at 360, 390, 768, 1280 and 1440 px
 - [ ] Printed on a real printer
 - [ ] Used on a real phone, and in Safari and Firefox
 - [x] A second review of the code, by another AI (Codex)
+- [x] A third look, with a failing test or a browser script before each fix
 - [ ] A review by an accountant

@@ -1,4 +1,4 @@
-import { checkEntries, post } from './ledger.js';
+import { checkEntries, post, touch } from './ledger.js';
 import { sum, thousandths } from './money.js';
 import { claimNumber, leaveGap } from './numbers.js';
 import { DEFAULTS } from './rules/setup.js';
@@ -148,6 +148,7 @@ const byType = {
     order.base += data.base;
     order.tax += data.tax;
     order.total += data.total;
+    touch(book, order.client, id);
   },
 
   invoice(book, { id, at, data }) {

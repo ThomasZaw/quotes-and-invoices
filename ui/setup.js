@@ -1,11 +1,10 @@
 import { html, useState } from '../vendor/preact-htm.js';
-import { fromBackup, toBackup } from '../engine/backup.js';
-import { addDays, longDate, today as dayOf } from '../engine/dates.js';
+import { addDays } from '../engine/dates.js';
+import { changesOf, problemOf, type } from '../engine/edits.js';
 import { quotePaper } from '../engine/paper.js';
 import * as rules from '../engine/rules/index.js';
 import { nextNumber, SERIES } from '../engine/numbers.js';
-import { buildSample } from '../samples/build.js';
-import { COMPANIES } from '../samples/companies.js';
+import { Backup } from './backup.js';
 import { Colours } from './inspector.js';
 import { Decimal, Main, Money, Pick, Select, Sheet, Text } from './parts.js';
 import { DESIGNS } from './paper/designs.js';
@@ -21,33 +20,20 @@ const LOOKS = [
 export function Setup() {
   const { book, act, say } = useOffice();
   const { settings } = book;
-  const [form, setForm] = useState(() => structuredClone(settings));
-  const set = (key) => (value) => setForm((old) => ({ ...old, [key]: value }));
-  const words = [
-    'name',
-    'line',
-    'address',
-    'phone',
-    'email',
-    'payTo',
-    'signer',
-    'quoteNote',
-    'invoiceNote',
-    'rate',
-    'taxName',
-    'terms',
-    'validDays',
-    'letters',
-  ];
-  const changed = Object.fromEntries(
-    words
-      .filter((key) => JSON.stringify(form[key]) !== JSON.stringify(settings[key]))
-      .map((key) => [key, form[key]]),
-  );
+  const [typed, setTyped] = useState({});
+  const changed = changesOf(typed);
+  const form = { ...settings, ...changed };
+  const set = (key) => (value) => setTyped((old) => type(old, settings, key, value));
   const hasChanges = Object.keys(changed).length > 0;
-  const save = async () =>
-    (await act(rules.settings, changed)) &&
+  const save = async () => {
+    const still = (newest) => problemOf(typed, newest.settings);
+    if (!(await act(rules.settings, changed, undefined, { still }))) return;
+    setTyped({});
     say('Saved. New papers use it, finished papers stay the same');
+  };
+  // On the paper there is room for 8. The rule cuts the rest, so I say it before.
+  const tooLong =
+    form.payTo.trim().split('\n').length > 8 ? 'How to pay can have 8 lines at most.' : '';
   const now = (change) => act(rules.settings, change);
 
   return html`<div class="page setup">
@@ -63,21 +49,21 @@ export function Setup() {
     <section><h2>Your company</h2>
       <div class="two"><${Text} label="Name" value=${form.name} onInput=${set('name')} maxlength="60" />
         <${Text} label="What you do" value=${form.line} onInput=${set('line')} maxlength="80" /></div>
-      <div class="two"><${Text} label="Phone" value=${form.phone} onInput=${set('phone')} />
-        <${Text} label="Email" value=${form.email} onInput=${set('email')} /></div>
+      <div class="two"><${Text} label="Phone" value=${form.phone} onInput=${set('phone')} maxlength="60" />
+        <${Text} label="Email" value=${form.email} onInput=${set('email')} maxlength="80" /></div>
       <${Text} label="Address" value=${form.address} onInput=${set('address')} maxlength="160" />
-      <div class="two"><${Text} label="Who signs" value=${form.signer} onInput=${set('signer')} />
+      <div class="two"><${Text} label="Who signs" value=${form.signer} onInput=${set('signer')} maxlength="60" />
         <${Text} label="How to pay" value=${form.payTo} onInput=${set('payTo')} lines="3"
-        maxlength="300" hint="Printed on every paper that asks for money." /></div>
+        maxlength="300" hint="Printed on every paper that asks for money. 8 lines at most." /></div>
     </section>
     <section><h2>Money and words</h2>
       <div class="two"><${Decimal} label="Tax, %" value=${form.rate}
-        onInput=${set('rate')} most=${100} hint="0 if you add no tax." />
-        <${Text} label="Name of the tax" value=${form.taxName} onInput=${set('taxName')} /></div>
+        onInput=${set('rate')} most=${100} unclear=${null} hint="0 if you add no tax." />
+        <${Text} label="Name of the tax" value=${form.taxName} onInput=${set('taxName')} maxlength="30" /></div>
       <div class="two"><div class="field"><span>Days to pay</span>
         <${Pick} label="Days to pay" value=${form.terms} onPick=${set('terms')}
         options=${Object.entries(rules.TERMS).map(([d, t]) => [Number(d), t])} /></div>
-        <${Money} label="A price is good for, days" value=${form.validDays} most=${365}
+        <${Money} label="A price is good for, days" value=${form.validDays} most=${365} unclear=${null}
           onInput=${set('validDays')} /></div>
       <${Text} label="Terms on a quotation" value=${form.quoteNote} onInput=${set('quoteNote')}
         lines="5" maxlength="1500" />
@@ -98,9 +84,9 @@ export function Setup() {
     <${Backup} />
     ${
       hasChanges &&
-      html`<div class="save-bar"><${Main} missing=${problemWith(rules.settings, book, changed)}
+      html`<div class="save-bar"><${Main} missing=${problemOf(typed, settings) || tooLong || problemWith(rules.settings, book, changed)}
         onClick=${save}>Save changes<//>
-      <button class="text" onClick=${() => setForm(structuredClone(settings))}>Undo them</button></div>`
+      <button class="text" onClick=${() => setTyped({})}>Undo them</button></div>`
     }
   </div>`;
 }
@@ -204,63 +190,4 @@ function SkipSheet({ book, today, onClose, onDone }) {
     <${Main} missing=${busy ? '' : problemWith(rules.skipNumbers, book, input)} busy=${busy}
       onClick=${async () => (await send(input)) && onDone()}>Use this number<//>
   <//>`;
-}
-
-function Backup() {
-  const { log, book, company, act, say } = useOffice();
-  const [file, setFile] = useState(null);
-  const [asking, setAsking] = useState(false);
-
-  async function save() {
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(
-      new Blob([toBackup(await log.everything())], { type: 'application/json' }),
-    );
-    link.download = `${book.settings.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${dayOf()}.json`;
-    link.click();
-    URL.revokeObjectURL(link.href);
-    // The browser does not tell me if the file was really kept, so the date is only of the download.
-    await act(rules.backup, {});
-  }
-  async function choose(event) {
-    const [picked] = event.target.files;
-    event.target.value = '';
-    if (!picked) return;
-    try {
-      setFile({ name: picked.name, content: fromBackup(await picked.text()) });
-    } catch (error) {
-      say(error.message, 'bad');
-    }
-  }
-  async function replace(content) {
-    try {
-      await log.replaceWith(content);
-      location.hash = '/today';
-      location.reload();
-    } catch (error) {
-      console.error(error);
-      say('Nothing was changed. Check the space on this computer and try again.', 'bad');
-    }
-  }
-  return html`<section><h2>Backup</h2>
-    <p>${book.backupAt ? `You last downloaded a backup on ${longDate(dayOf(new Date(book.backupAt)))}. Look in your downloads that it is there.` : 'No backup yet.'} Everything lives in this browser, so save a file every week and keep it on another device.</p>
-    <div class="side-by-side"><button class="second" onClick=${save}>Save a backup</button>
-      <label class="second file">Bring back a backup<input type="file" accept="application/json,.json"
-        onChange=${choose} /></label></div>
-    ${COMPANIES[company] && html`<button class="text danger"
-      onClick=${() => setAsking(true)}>Start again with the sample</button>`}
-    ${
-      file &&
-      html`<${Sheet} title="Bring back this backup?" onClose=${() => setFile(null)}>
-      <p>${file.name} has ${file.content.records.length} records. It replaces everything that is here now.</p>
-      <button class="main" onClick=${() => replace(file.content)}>Replace everything</button><//>`
-    }
-    ${
-      asking &&
-      html`<${Sheet} title="Start again?" onClose=${() => setAsking(false)}>
-      <p>Your own papers in this sample go away. Save a backup first if you want to keep them.</p>
-      <button class="main"
-        onClick=${() => replace(buildSample(COMPANIES[company]))}>Start again with the sample</button><//>`
-    }
-  </section>`;
 }

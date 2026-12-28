@@ -1,5 +1,5 @@
 import { html, useState } from '../vendor/preact-htm.js';
-import { longDate, startOf } from '../engine/dates.js';
+import { lastMonth, longDate, startOf } from '../engine/dates.js';
 import { format } from '../engine/money.js';
 import { SERIES } from '../engine/numbers.js';
 import { changePaper, creditPaper } from '../engine/paper.js';
@@ -38,17 +38,17 @@ export function Reports({ id }) {
 
 function usePeriod() {
   const { today } = useOffice();
-  // The number of months, not a date, so the period moves on when the month ends.
+  // 0 is last month. The number of months, not a date, so the period moves on when the month ends.
   const [months, setMonths] = useState(6);
   const options = [
     [1, 'This month'],
+    [0, 'Last month'],
     [3, '3 months'],
     [6, '6 months'],
     [12, '12 months'],
   ];
   return {
-    from: startOf(today, months),
-    to: today,
+    ...(months ? { from: startOf(today, months), to: today } : lastMonth(today)),
     picker: html`<${Pick} small label="Time" value=${months} onPick=${setMonths} options=${options} />`,
   };
 }

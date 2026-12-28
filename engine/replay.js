@@ -55,6 +55,15 @@ function mustBeSame(book, record) {
     throw new Error(`Record ${id} does not follow its rule.`);
 }
 
+// Tries a new record on a copy of the office before it is saved. What passes here can be opened
+// again tomorrow, and it can also come back from a backup.
+export function tryOut(book, record) {
+  const copy = structuredClone(book);
+  mustBeSame(copy, record);
+  apply(copy, record);
+  checkBook(copy);
+}
+
 export function replay(records) {
   const book = emptyBook();
   for (const record of records) {

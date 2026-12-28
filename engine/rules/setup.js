@@ -6,6 +6,8 @@ export const TERMS = { 1: '1 day', 7: '7 days', 30: '30 days' };
 export const LOOKS = ['studio', 'site', 'counter'];
 export const DESIGNS = ['margin', 'engraved', 'block', 'rail', 'docket'];
 
+export const isColour = (text) => typeof text === 'string' && /^#[0-9a-f]{6}$/i.test(text);
+
 // What a new office starts with. It has a value for everything the screens need.
 export const DEFAULTS = {
   name: '',
@@ -46,6 +48,7 @@ export function settings(book, input) {
   if ('name' in data && !data.name) stop('Your company needs a name.');
   if ('rate' in data && !isPercent(data.rate)) stop('Tax must be between 0 and 100%.');
   if ('terms' in data && !TERMS[data.terms]) stop('Choose 1, 7 or 30 days.');
+  if ('terms' in data) data.terms = Number(data.terms);
   if (
     'validDays' in data &&
     !(Number.isInteger(data.validDays) && data.validDays <= 365 && data.validDays > 0)
@@ -53,7 +56,7 @@ export function settings(book, input) {
     stop('A price is good for 1 to 365 days.');
   if ('look' in data && !LOOKS.includes(data.look)) stop('Choose a look.');
   if ('design' in data && !DESIGNS.includes(data.design)) stop('Choose a paper.');
-  if ('colour' in data && !/^#[0-9a-f]{6}$/i.test(data.colour)) stop('Choose a colour.');
+  if ('colour' in data && !isColour(data.colour)) stop('Choose a colour.');
   // More lines than this would push the rest of the paper off the page.
   if (data.payTo) data.payTo = data.payTo.split('\n').slice(0, 8).join('\n').trim();
   if (data.letters) data.letters = cleanLetters(book, data.letters);
@@ -86,6 +89,7 @@ export function logo(book, { picture }) {
 
 export function client(book, input) {
   const name = clean(input.name, 80) || stop('Write the name of the client.');
+  if (!input.id || typeof input.id !== 'string') stop('This client has no id.');
   const same = Object.values(book.clients).find((c) => c.name.toLowerCase() === name.toLowerCase());
   if (same && same.id !== input.id) stop(`${name} is already in your list.`);
   return {

@@ -72,8 +72,14 @@ export function Editor({ id }) {
   async function make() {
     if (leaving.current) return;
     leaving.current = true;
+    // What the client agreed to is the total on this screen, not one that another window made since.
+    const agreed = paper.before;
     const last = await finished();
-    const saved = await act(ruleOf(last), last, last.id, { draft: last });
+    const still = ({ orders }) =>
+      last.order && orders.get(last.order).total !== agreed
+        ? 'The order changed in another window. Look at the new total first.'
+        : '';
+    const saved = await act(ruleOf(last), last, last.id, { draft: last, still });
     if (!saved) {
       leaving.current = false;
       return;

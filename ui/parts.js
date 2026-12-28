@@ -1,4 +1,5 @@
 import { html, useEffect, useRef, useState } from '../vendor/preact-htm.js';
+import { isDate } from '../engine/dates.js';
 import { format } from '../engine/money.js';
 import { readNumber } from '../engine/readnumber.js';
 import { ICONS } from './icons.js';
@@ -16,8 +17,13 @@ export function Sheet({ title, onClose, children, wide }) {
   const box = useRef();
   useEffect(() => {
     const dialog = box.current;
+    const before = document.activeElement;
     dialog.showModal();
-    return () => dialog.close();
+    return () => {
+      dialog.close();
+      // Back to the button that opened it, so people with a keyboard do not start again from the top.
+      setTimeout(() => document.activeElement === document.body && before?.focus());
+    };
   }, []);
   const outside = (event) => event.target === box.current && onClose();
   const cancel = (event) => {
@@ -55,11 +61,14 @@ export function Text({ label, value, onInput, hint, lines, ...rest }) {
 }
 
 // One field for all numbers. It keeps what was typed until the field is left, because "12." is not finished.
-// Something unclear stays there in red and counts as 0, so nobody saves a number they did not mean.
-export function useNumber({ value, onInput, decimals = 0, most, showZero = decimals > 0 }) {
+// Something unclear stays there in red and counts as "unclear", so nobody saves a number they did not mean.
+// That is 0 in a form. In a draft it is null, because a draft can be closed and the red field with it.
+export function useNumber(props) {
+  const { value, onInput, decimals = 0, most, showZero = decimals > 0, unclear = 0 } = props;
   const [typed, setTyped] = useState(null);
+  const [strict, setStrict] = useState(false);
   const options = { decimals, most };
-  const wrong = typed === null ? '' : readNumber(typed, options).wrong;
+  const wrong = typed === null ? '' : readNumber(typed, { ...options, strict }).wrong;
   const text = decimals ? String : format;
   const field = {
     value: typed ?? (value || (showZero && value === 0) ? text(value) : ''),
@@ -69,18 +78,22 @@ export function useNumber({ value, onInput, decimals = 0, most, showZero = decim
     'aria-invalid': wrong ? 'true' : null,
     onInput: (event) => {
       const next = event.target.value;
-      const read = readNumber(next, options);
+      // My own commas move while somebody types. A comma from a person or from a paste must be right.
+      const own = event.data?.includes(',') || /Paste|Drop/.test(event.inputType);
+      const isStrict = Boolean(own || (strict && next));
+      const read = readNumber(next, { ...options, strict: isStrict });
       const isWhole = !decimals && read.value !== null && !read.wrong && !next.includes('.');
       setTyped(isWhole ? format(read.value) : next);
-      onInput(read.value ?? 0, read.value === null);
+      setStrict(isStrict && !isWhole);
+      onInput(read.wrong ? unclear : (read.value ?? 0), read.value === null);
     },
     onBlur: () => !wrong && setTyped(null),
   };
   return { field, wrong };
 }
 
-function NumberField({ label, hint, value, onInput, decimals, most, showZero, ...rest }) {
-  const { field, wrong } = useNumber({ value, onInput, decimals, most, showZero });
+function NumberField({ label, hint, value, onInput, decimals, most, showZero, unclear, ...rest }) {
+  const { field, wrong } = useNumber({ value, onInput, decimals, most, showZero, unclear });
   return html`<${Field} label=${label} hint=${hint} wrong=${wrong}>
     <input class="number" ...${field} ...${rest} />
   <//>`;
@@ -90,10 +103,11 @@ function NumberField({ label, hint, value, onInput, decimals, most, showZero, ..
 export const Money = (props) => html`<${NumberField} ...${props} />`;
 export const Decimal = (props) => html`<${NumberField} decimals=${2} ...${props} />`;
 
-export function DateField({ label, value, onInput, ...rest }) {
+// Without a last day, the browser lets people type the year 122026.
+export function DateField({ label, value, onInput, max, ...rest }) {
   return html`<${Field} label=${label}>
-    <input type="date" value=${value}
-      onInput=${(e) => e.target.value && onInput(e.target.value)} ...${rest} />
+    <input type="date" value=${value} max=${max ?? '2099-12-31'}
+      onInput=${(e) => isDate(e.target.value) && onInput(e.target.value)} ...${rest} />
   <//>`;
 }
 

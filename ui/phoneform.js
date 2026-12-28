@@ -1,4 +1,5 @@
 import { html } from '../vendor/preact-htm.js';
+import { format } from '../engine/money.js';
 import { lineAmount } from '../engine/paper.js';
 import { Ending, LineTools, LookFields, MoneyFields, ProfitLine, WhenFields } from './inspector.js';
 import { cx, Decimal, Icon, Ks, Money, Rolling, Text } from './parts.js';
@@ -52,7 +53,7 @@ function PhoneLine(tools) {
     return html`<button class=${cx('phone-line', line.optional && 'option')}
       onClick=${() => setActive(line.id)}>
       <span><b>${line.text || 'New line'}</b>
-        <small>${line.qty} ${line.unit} x ${line.price.toLocaleString('en')}${line.optional ? ', option' : ''}</small></span>
+        <small>${line.qty} ${line.unit} x ${line.price === null ? 'not clear' : format(line.price)}${line.optional ? ', option' : ''}</small></span>
       <${Ks} of=${lineAmount(line)} /></button>`;
   }
   return html`<div class="phone-line open">
@@ -61,11 +62,12 @@ function PhoneLine(tools) {
     <${Suggest} line=${line} fill=${fill} />
     <div class="two">
       <${Decimal} label="Quantity" data-at=${`${line.id}-qty`} value=${line.qty} onInput=${set('qty')}
-        decimals=${3} most=${1000000} />
+        decimals=${3} most=${1000000} unclear=${null} />
       <${Text} label="Unit" value=${line.unit} onInput=${set('unit')} maxlength="16"
         placeholder="days, bags" />
     </div>
-    <${Money} label="Price for one" value=${line.price} onInput=${set('price')} />
+    <${Money} label="Price for one" value=${line.price} onInput=${set('price')}
+      unclear=${null} />
     <${LineTools} ...${tools} />
     <button class="text" onClick=${() => setActive(null)}>Close this line</button>
   </div>`;

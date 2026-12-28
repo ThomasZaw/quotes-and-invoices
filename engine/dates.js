@@ -1,16 +1,16 @@
 // A date on a paper is text like "2026-12-28". It has no hour, so no time zone can move it to another day.
 
 const DAY = 24 * 60 * 60 * 1000;
+// The day changes at midnight in Yangon, also on a computer with a wrong time zone.
+// Myanmar has no summer time, so one number is enough. For another country, change it here.
+const AHEAD = 6.5 * 60 * 60 * 1000;
 const two = (n) => String(n).padStart(2, '0');
 const toUtc = (date) => Date.parse(`${date}T00:00:00Z`);
 const fromUtc = (time) => new Date(time).toISOString().slice(0, 10);
 
-export function today(now = new Date()) {
-  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
-}
+export const today = (now = new Date()) => fromUtc(now.getTime() + AHEAD);
 // A screen can stay open all night. This is how long it can trust its date.
-export const untilMidnight = (now = new Date()) =>
-  new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1) - now;
+export const untilMidnight = (now = new Date()) => DAY - ((now.getTime() + AHEAD) % DAY);
 export const isDate = (text) =>
   /^\d{4}-\d{2}-\d{2}$/.test(text ?? '') &&
   !Number.isNaN(toUtc(text)) &&
@@ -27,6 +27,11 @@ export function addMonths(month, count) {
 
 // The first day of a period that ends today. 1 is only this month, 3 is this month and two before it.
 export const startOf = (date, months) => `${addMonths(monthOf(date), 1 - months)}-01`;
+
+export function lastMonth(date) {
+  const first = startOf(date, 1);
+  return { from: startOf(date, 2), to: addDays(first, -1) };
+}
 
 // Day 31 becomes 30, 29 or 28 in a shorter month.
 export function dayInMonth(month, day) {

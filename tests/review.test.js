@@ -3,9 +3,18 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { autosave, edited } from '../engine/autosave.js';
 import { fromBackup, toBackup } from '../engine/backup.js';
-import { addDays, addMonths, monthOf, startOf, untilMidnight } from '../engine/dates.js';
+import {
+  addDays,
+  addMonths,
+  lastMonth,
+  monthOf,
+  startOf,
+  today,
+  untilMidnight,
+} from '../engine/dates.js';
 import { newDraft, readDraft, repeatOf } from '../engine/drafts.js';
-import { OLD_FORM, openOffice } from '../engine/log.js';
+import { changesOf, OVERTAKEN, problemOf, type } from '../engine/edits.js';
+import { NEW_WORK, OLD_FORM, openOffice } from '../engine/log.js';
 import { sum } from '../engine/money.js';
 import { paginate, shorter } from '../engine/pages.js';
 import { invoicePaper, receiptPaper, statementPaper } from '../engine/paper.js';
@@ -452,7 +461,7 @@ test('two windows cannot both change a monthly invoice', () => {
 });
 
 test('the day and the period move on at midnight', () => {
-  assert.equal(untilMidnight(new Date(2026, 11, 31, 23, 59, 0)), 60000);
+  assert.equal(untilMidnight(new Date('2026-12-31T23:59:00+06:30')), 60000);
   assert.equal(startOf('2026-12-31', 1), '2026-12-01');
   assert.equal(startOf('2027-01-01', 1), '2027-01-01');
   assert.equal(startOf('2027-01-01', 6), '2026-08-01');
@@ -527,4 +536,181 @@ test('a very long note is cut between sentences, and no word is lost', () => {
 test('the sample does not charge for tiles and wood on the same floor', () => {
   const text = JSON.stringify(COMPANIES.site.jobs);
   assert.match(text, /Wood pattern[^\]]*only the extra price/);
+});
+
+// ---- The second look, 29 December 2026
+
+test('a restore never throws away work that came after the question', async () => {
+  const { one, two } = await twoWindows();
+  const old = await one.everything();
+  const seen = await one.mark();
+  await two.run(rules.client, { id: 'b', name: 'Beta' });
+  await assert.rejects(one.replaceWith(old, seen), { message: NEW_WORK });
+  assert.equal((await one.everything()).records.length, 3);
+
+  const again = await one.mark();
+  const both = await Promise.allSettled([one.replaceWith(old, again), two.replaceWith(old, again)]);
+  assert.deepEqual(both.map(({ status }) => status), ['fulfilled', 'rejected']);
+});
+
+test('a window that missed a restore cannot save into the new office', async () => {
+  const { one, two, id } = await twoWindows();
+  await one.replaceWith({ records: [(await one.everything()).records[0]], drafts: [] });
+  const [draft] = two.drafts;
+  await assert.rejects(two.run(rules.invoice, draft, id), /replaced in another window/);
+  await assert.rejects(two.addDraft(draft), /replaced/);
+  await assert.rejects(two.changeDraft(id, (old) => old), /replaced/);
+  assert.equal((await one.everything()).records.length, 1);
+});
+
+test('two windows that open a new office together fill it once', async () => {
+  const name = `test-${(offices += 1)}`;
+  const windows = await Promise.all([openOffice(name), openOffice(name)]);
+  const make = () => buildSample(COMPANIES.studio);
+  const filled = await Promise.all(windows.map((log) => log.startWith(make)));
+  assert.deepEqual(filled, [true, false]);
+  assert.equal((await windows[0].everything()).records.length, make().records.length);
+});
+
+test('an old form saves only what was typed, on top of the newest', () => {
+  const opened = { payTo: 'KBZPay 1', phone: '09 1', name: 'Test' };
+  const newest = { ...opened, payTo: 'KBZPay 2' };
+  const typed = type(type({}, opened, 'phone', '09'), opened, 'phone', '09 2');
+  assert.deepEqual([changesOf(typed), problemOf(typed, newest)], [{ phone: '09 2' }, '']);
+  assert.deepEqual(changesOf(type(typed, opened, 'phone', '09 1')), {});
+  const both = type(typed, opened, 'payTo', 'KBZPay 3');
+  assert.equal(problemOf(both, newest), OVERTAKEN);
+  assert.equal(problemOf(both, { ...opened, payTo: 'KBZPay 3' }), '');
+});
+
+test('a change order counts as new money for a form that is open', () => {
+  const { book, run, draft, agree } = smallOffice();
+  const order = agree([line(100000)]);
+  const before = lastMoney(book, 'a');
+  run(rules.change, draft('change', { order, takes: [], sections: [section(line(5000))] }));
+  assert.notEqual(lastMoney(book, 'a'), before);
+});
+
+test('what the screen saw is checked again on the newest office', async () => {
+  const { one, two } = await twoWindows();
+  await one.run(rules.settings, { terms: 30 });
+  const still = ({ settings }) => (settings.terms === 7 ? '' : 'The days changed.');
+  await assert.rejects(two.run(rules.settings, { rate: 5 }, 'x', { still }), /days changed/);
+});
+
+test('a record that cannot be opened again is not saved', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const { one } = await twoWindows();
+  const bad = [
+    () => ({ type: 'settings', data: { validDays: 'soon' } }),
+    () => ({ type: 'client', data: { id: 'x', name: '' } }),
+  ];
+  for (const rule of bad) await assert.rejects(one.run(rule, {}), /not saved/);
+  assert.equal((await one.everything()).records.length, 2);
+});
+
+test('an office that cannot open still gives its records and takes a backup', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const { one, name } = await twoWindows();
+  const good = await one.everything();
+  await one.replaceWith({ records: good.records, drafts: [] });
+  // A record from outside the rules, like a damaged disk would leave behind.
+  const request = indexedDB.open(name);
+  await new Promise((resolve) => (request.onsuccess = resolve));
+  const transaction = request.result.transaction(['records'], 'readwrite');
+  transaction.objectStore('records').add({ id: 'bad', at: 1, type: 'invoice', data: {} });
+  await new Promise((resolve) => (transaction.oncomplete = resolve));
+
+  const log = await openOffice(name);
+  assert.ok(log.broken);
+  assert.equal((await log.everything()).records.length, 3);
+  await log.replaceWith(good, await log.mark());
+  assert.equal(log.broken, null);
+  assert.equal(log.book.settings.name, 'Test');
+});
+
+test('every changed value in a new backup is found, and old files without a sum still open', () => {
+  const text = toBackup(buildSample(COMPANIES.studio));
+  assert.ok(fromBackup(text));
+  const change = (work) => {
+    const file = JSON.parse(text);
+    work(file);
+    return () => fromBackup(JSON.stringify(file));
+  };
+  const quote = ({ records }) => records.find((record) => record.type === 'quote').data;
+  const wrong = [
+    (file) => (quote(file).sections[0].lines[0].cost = 1),
+    (file) => (quote(file).title = 'Another title'),
+    (file) => (file.records[0].at -= 1000),
+    (file) => (file.drafts[0].sections[0].lines[0].price += 1),
+  ];
+  for (const work of wrong) assert.throws(change(work), /damaged/, String(work));
+  assert.ok(change((file) => delete file.sum)());
+
+  // Without a sum, a draft must still be readable as it is, and only once.
+  const old = [
+    (file) => (file.drafts[0].sections[0].lines[0].price = '5000'),
+    (file) => file.drafts.push(file.drafts[0]),
+    (file) => (quote(file).sections[0].lines[0].id = null),
+    (file) => (quote(file).colour = 'red;'),
+  ];
+  for (const work of old)
+    assert.throws(
+      change((file) => {
+        delete file.sum;
+        work(file);
+      }),
+      /damaged/,
+      String(work),
+    );
+});
+
+test('a number that is not clear is never a zero price', () => {
+  for (const text of ['45.000', '1.000', '18.500'])
+    assert.match(readNumber(text).wrong, /without a point/, text);
+  for (const text of ['1,5', '12,50', '1,2345'])
+    assert.ok(readNumber(text, { strict: true }).wrong, text);
+  assert.equal(readNumber('18,000.00', { strict: true }).value, 18000);
+  assert.equal(readNumber('1.000', { decimals: 3 }).value, 1);
+
+  const { book, draft, run } = smallOffice();
+  const save = (more, paper = {}) => () =>
+    run(rules.quote, draft('quote', { sections: [section({ ...line(500), ...more })], ...paper }));
+  refuses(save({ price: null }), /Check the price/);
+  refuses(save({ price: null, text: '' }), /no name/);
+  refuses(save({ qty: null }), /Check the/);
+  refuses(save({ off: { kind: 'percent', value: null } }), /discount/);
+  refuses(save({}, { rate: null }), /[Tt]ax/);
+  const raw = draft('quote', { rate: null, sections: [section(line(null, null))] });
+  const read = readDraft(book, raw, DAY);
+  assert.deepEqual([read.rate, read.sections[0].lines[0].price], [null, null]);
+});
+
+test('a long description is refused with words, not cut off', () => {
+  const { book, draft, run } = smallOffice();
+  const save = (rows) => {
+    const detail = Array.from({ length: rows }, (_, i) => `Part ${i}`).join('\n');
+    return run(rules.quote, draft('quote', { sections: [section(line(5, 1, { detail }))] }));
+  };
+  const kept = book.quotes.get(save(14)).versions[0].sections[0].lines[0].detail;
+  assert.equal(kept.split('\n').length, 14);
+  refuses(() => save(15), /14 lines at most/);
+});
+
+test('the day is the day in Yangon on every computer', () => {
+  assert.equal(today(new Date('2026-12-31T17:29:00Z')), '2026-12-31');
+  assert.equal(today(new Date('2026-12-31T17:30:00Z')), '2027-01-01');
+  assert.equal(untilMidnight(new Date('2026-12-31T17:30:00Z')), 24 * 60 * 60 * 1000);
+});
+
+test('last month is the whole month before this one', () => {
+  assert.deepEqual(lastMonth('2027-01-01'), { from: '2026-12-01', to: '2026-12-31' });
+  assert.deepEqual(lastMonth('2028-03-31'), { from: '2028-02-01', to: '2028-02-29' });
+});
+
+test('a reminder from an office with only a name has no empty comma', () => {
+  const { book, sell } = smallOffice({ signer: '', phone: '' });
+  sell(1000, { date: addDays(DAY, -30) });
+  const text = reminderText(aboutLate(book, { tone: 'friendly' }));
+  assert.ok(text.endsWith('\nTest office') && !text.includes(', \n'), text);
 });

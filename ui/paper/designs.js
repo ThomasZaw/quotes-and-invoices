@@ -14,8 +14,8 @@ const Address = ({ who }) =>
     ${[who.contact, who.address, who.phone, who.email].filter(Boolean).map((text) => html`<span>
     ${text}</span>`)}</p>`;
 const number = (paper) =>
-  html`<span class="no">${paper.no || (paper.isDraft && 'Draft')}${paper.version && html`<span
-    class="version">, version ${paper.version}</span>`}</span>`;
+  html`<span class="no"><span class="digits">${paper.no || (paper.isDraft && 'Draft')}${paper.version && ','}</span>${paper.version && html` <span
+    class="version">version ${paper.version}</span>`}</span>`;
 const Facts = ({ paper }) =>
   html`<dl class="facts">${paper.facts.map(([label, value]) => html`<div><dt>${label}</dt>
     <dd>${value}</dd></div>`)}</dl>`;
@@ -67,7 +67,7 @@ const engraved = {
       <${Address} who=${{ ...paper.from, contact: '' }} /></div>
     <h1>${paper.heading}</h1>
     <${Client} paper=${paper} edit=${edit} label="To" />
-    <div class="side"><p class="label">Number</p>${number(paper)}<${Facts} paper=${paper} /></div>
+    <div class="side">${(paper.no || paper.isDraft) && html`<p class="label">Number</p>`}${number(paper)}<${Facts} paper=${paper} /></div>
     <${Title} paper=${paper} edit=${edit} />
   </header>`,
 };
@@ -95,14 +95,15 @@ const rail = {
   Foot,
   Later: ({
     paper,
-  }) => html`<header class="p-later"><strong>${paper.from.name}</strong><span>${paper.heading}</span>
-    <span>${paper.no}</span><span>${paper.to?.name}</span></header>`,
-  Head: ({ paper, logo, edit }) => html`<header class="p-head">
-    <div class="rail">
+  }) => html`<header class="p-later"><div class="rail"><strong>${paper.from.name}</strong>
+    <span>${paper.to?.name}</span></div><span>${paper.heading}</span><span>${paper.no}</span></header>`,
+  // "full": the column has no room for the payment lines, so they stand with the terms.
+  Head: ({ paper, logo, edit, full }) => html`<header class="p-head">
+    <div class=${full > 1 ? 'rail tight' : 'rail'}>
       <${Mark} from=${paper.from} logo=${logo} /><p>${paper.from.line}</p>
       <${Client} paper=${paper} edit=${edit} />
       <${Facts} paper=${paper} />
-      ${paper.notes.filter((note) => note.pay).map((note) => html`<div class="pay">
+      ${!full && paper.notes.filter((note) => note.pay).map((note) => html`<div class="pay">
         <p class="label">${note.title}</p><p>${note.text}</p></div>`)}
       <div class="ours"><p class="label">Talk to us</p>
         <${Address} who=${{ ...paper.from, contact: paper.from.signer }} /></div>

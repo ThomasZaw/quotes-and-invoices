@@ -50,7 +50,7 @@ function Line({ row, paper, edit, tick }) {
     <span class="qty" role="cell">${
       live
         ? html`<${WriteNumber} at=${`${row.id}-qty`} value=${row.qty} onInput=${change('qty')}
-          label="Quantity" decimals=${3} most=${1000000} />
+          label="Quantity" decimals=${3} most=${1000000} unclear=${null} />
           <${Write} at=${`${row.id}-unit`} value=${row.unit} onInput=${change('unit')} label="Unit"
             hint="unit" longest="16" />`
         : row.qty != null &&
@@ -59,7 +59,7 @@ function Line({ row, paper, edit, tick }) {
     <span role="cell">${
       live
         ? html`<${WriteNumber} at=${`${row.id}-price`} value=${row.price} onInput=${change('price')}
-          label="Price" />`
+          label="Price" unclear=${null} />`
         : money(row.price)
     }${row.less && html`<small class="less">${row.less}</small>`}</span>
     <span class="amount" role="cell">${money(row.amount)}</span>
@@ -137,7 +137,9 @@ export function blocksOf(paper, { edit, tick, skipPay } = {}) {
   const sign = paper.sign ? [{ key: 'sign', node: html`<${Sign} names=${paper.sign} />` }] : [];
   // A page with only two signatures looks like a mistake, so the last note goes with them.
   if (sign.length && notes.length) notes.at(-1).glue = true;
-  return [...body, { key: 'totals', node: html`<${Totals} paper=${paper} />` }, ...notes, ...sign];
+  const totals = { key: 'totals', node: html`<${Totals} paper=${paper} />` };
+  if (sign.length && !notes.length) totals.glue = true;
+  return [...body, totals, ...notes, ...sign];
 }
 
 // "How to pay" stays in one piece. Long terms may continue on the next page.

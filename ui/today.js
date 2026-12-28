@@ -11,12 +11,16 @@ import { RemindSheet } from './remind.js';
 import { useOffice } from './store.js';
 import { useWide } from './editor.js';
 
+// This many jobs are on the first screen. A button shows the others.
+const SOME = 7;
+
 // The first screen answers two questions: how much do people owe me, and what should I do now.
 export function Today() {
   const office = useOffice();
   const { book, today, go } = office;
   const { start } = useStart();
   const [remind, setRemind] = useState(null);
+  const [all, setAll] = useState(false);
   const age = ageing(book, today);
   const isWide = useWide('(min-width: 761px)');
   // The table with every client needs a wide screen.
@@ -49,7 +53,7 @@ export function Today() {
     </section>`
     }
     <section class="to-do"><h2>Do next</h2>
-      <ul class="list">${jobs.map(
+      <ul class="list">${(all ? jobs : jobs.slice(0, SOME)).map(
         (job) => html`<li key=${job.key}><button class="item" onClick=${job.open}>
         <span class="item-main"><b>${job.what}</b><small>${job.about}</small></span>
         <span class="item-side"><${Ks} of=${job.amount} />
@@ -57,6 +61,8 @@ export function Today() {
       )}
         ${!jobs.length && html`<li
           class="quiet none">All done. A good day to write to an old client.</li>`}</ul>
+      ${!all && jobs.length > SOME && html`<button class="text"
+        onClick=${() => setAll(true)}>Show all ${jobs.length} jobs</button>`}
     </section>
     ${
       late.length > 0 &&
@@ -71,6 +77,8 @@ export function Today() {
         <button class="second" onClick=${() => setRemind(row.client)}
           aria-label=${`Remind ${nameOf(row.client)}`}>Remind</button></li>`,
       )}</ul>
+      ${late.length > 5 && html`<button class="text"
+        onClick=${() => go('invoices', 'late')}>See all ${late.length} late clients</button>`}
     </section>`
     }
     <section class="coming"><h2>Money coming</h2>
@@ -103,7 +111,6 @@ function lastReminder(book, client) {
 function jobsOf(office) {
   const { book, today, go } = office;
   const drafts = draftItems(office, ['quote', 'invoice', 'change', 'repeat'])
-    .slice(0, 3)
     .map((item) => ({
       key: item.key,
       what: 'Finish your draft',
@@ -154,5 +161,6 @@ function jobsOf(office) {
       tone: '',
       open: () => go('orders', order.id),
     }));
-  return [...drafts, ...monthly, ...answers, ...orders].slice(0, 7);
+  // The first drafts only, so they do not push everything else off the short list.
+  return [...drafts.slice(0, 3), ...monthly, ...answers, ...orders, ...drafts.slice(3)];
 }

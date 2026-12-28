@@ -24,6 +24,7 @@ export function OfficeProvider({ log, company, children }) {
   const [, refresh] = useReducer((n) => n + 1, 0);
   const [place, setPlace] = useState(readPlace);
   const [message, setMessage] = useState(null);
+  const says = useRef();
 
   useEffect(() => log.listen(refresh), []);
 
@@ -52,6 +53,9 @@ export function OfficeProvider({ log, company, children }) {
 
   useEffect(() => {
     if (!message) return;
+    // A popover that opens last lies above every sheet, so an error is never hidden behind a form.
+    says.current.hidePopover();
+    says.current.showPopover();
     const timer = setTimeout(() => setMessage(null), message.kind === 'bad' ? 6000 : 3500);
     return () => clearTimeout(timer);
   }, [message]);
@@ -93,7 +97,7 @@ export function OfficeProvider({ log, company, children }) {
   };
   return html`<${Office.Provider} value=${value}>
     ${children}
-    <div class="says" role="status" aria-live="polite">
+    <div class="says" popover="manual" ref=${says} role="status" aria-live="polite">
       ${message && html`<div class=${`say ${message.kind}`} key=${message.text}>${message.text}</div>`}
     </div>
   <//>`;
@@ -108,11 +112,13 @@ export function useForm(rule, client) {
   const id = useRef(crypto.randomUUID());
   const [since] = useState(() => client && { client, last: lastMoney(book, client) });
   const [busy, setBusy] = useState(false);
-  const send = async (input) => {
+  const send = async (input, still) => {
     if (busy) return null;
     setBusy(true);
-    const saved = await act(rule, input, id.current, { since });
+    const saved = await act(rule, input, id.current, { since, still });
     setBusy(false);
+    // The next one is a new one, also when the form stays open.
+    if (saved) id.current = crypto.randomUUID();
     return saved;
   };
   const isOld = since && !busy && !book.seen.has(id.current) && lastMoney(book, client) !== since.last;

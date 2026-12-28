@@ -48,7 +48,8 @@ export function reminderText({ tone, client, settings, invoices, today, credit =
     ],
   };
   const pay = settings.payTo && `How to pay:\n${settings.payTo}`;
-  return [...words[tone], pay, `${settings.signer}\n${settings.name}, ${settings.phone}`]
+  const from = [settings.name, settings.phone].filter(Boolean).join(', ');
+  return [...words[tone], pay, [settings.signer, from].filter(Boolean).join('\n')]
     .filter(Boolean)
     .join('\n\n');
 }

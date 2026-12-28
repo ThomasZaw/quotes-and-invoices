@@ -25,7 +25,7 @@ Break anything you like, then use *Setup, Start again with the sample*.
 - **Payments:** part payments, one payment for many invoices, credit, credit notes, receipts
 - **Late money:** who owes, how many days, a statement to print, a reminder to copy in three tones
 - **Every month:** repeating invoices that wait until you press the button
-- **Reports:** won and lost, money coming by week, estimated profit, and every number with its paper
+- **Reports:** won and lost, money coming by week, estimated profit, and every number with its paper. This month, last month or up to a year
 
 ## Five papers
 
@@ -57,6 +57,7 @@ Start with these three files:
 
 Name, logo, paper, ink, tax, terms and number letters are all in *Setup*. To ship your own office, copy one in `samples/companies.js`.
 A new paper design is a head and a foot in `ui/paper/designs.js` and one block in `styles/papers.css`. Add its name to `DESIGNS` in `engine/rules/setup.js`.
+The day changes at midnight in Yangon. For another country, change one number in `engine/dates.js`.
 After you add a file, run `node tools/files.js` so it also works offline.
 
 ## Test it
@@ -66,11 +67,12 @@ npm test
 ```
 
 One test does 10,000 random things in an office, then checks that the books still balance.
-`tests/review.test.js` has one test for each mistake that a reviewer found.
+`tests/review.test.js` has one test for each mistake that a reviewer found in the rules.
 
 ## Know this before a real company uses it
 
 - The data lives in one browser on one computer. Save a backup every week. Two windows on that computer are fine, two computers need a server.
+- If the saved records are ever damaged, the office does not open with wrong amounts. It offers a download of what is there and takes back a backup.
 - There is no password and no staff rights. Anyone who can open the browser can read and change it.
 - It sends nothing. You print or save the PDF, and you paste the reminder yourself.
 - In the print window, switch off "Headers and footers" if your browser adds the web address.

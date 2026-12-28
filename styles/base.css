@@ -145,7 +145,7 @@ dialog { color: inherit; border: 0; padding: 0; }
 @keyframes rise { from { opacity: 0; transform: translateY(16px); } }
 @keyframes fade { from { opacity: 0; } }
 
-.says { position: fixed; z-index: 9; left: 50%; bottom: 26px; translate: -50% 0; max-width: calc(100vw - 32px); width: max-content; pointer-events: none; }
+.says { position: fixed; inset: auto auto 26px 50%; margin: 0; padding: 0; border: 0; background: none; overflow: visible; translate: -50% 0; max-width: calc(100vw - 32px); width: max-content; pointer-events: none; }
 .say { background: var(--ink); color: var(--page); padding: 13px 20px; border-radius: var(--radius); font-weight: 500; animation: rise .22s var(--ease); }
 .say.bad { background: #a52a16; color: #fff; }
 

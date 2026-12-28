@@ -51,7 +51,7 @@ export function discountOn(amount, off) {
 }
 
 const priceLine = (line) => {
-  const gross = worth(line.price, line.qty);
+  const gross = worth(line.price ?? 0, line.qty);
   const net = gross - discountOn(gross, line.off);
   return { ...line, gross, net, costs: line.cost == null ? null : worth(line.cost, line.qty) };
 };

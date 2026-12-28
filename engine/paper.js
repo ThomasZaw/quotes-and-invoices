@@ -351,6 +351,6 @@ export function statementPaper({ from, to, design, colour, first, last, sheet, g
 
 // A new line is worth 0 until it has a price. The screen shows the same number as the paper.
 export const lineAmount = (line) => {
-  const gross = worth(line.price, line.qty);
+  const gross = worth(line.price ?? 0, line.qty);
   return gross - discountOn(gross, line.off);
 };

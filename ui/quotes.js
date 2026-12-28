@@ -30,11 +30,22 @@ const REASONS = [
   'Something else',
 ];
 
+let isOpening = false;
 export function useStart() {
-  const { log, book, today, go } = useOffice();
+  const { log, book, today, go, say } = useOffice();
+  // Two fast taps on New make one draft.
   const open = async (draft) => {
-    await log.addDraft(draft);
-    go('draft', draft.id);
+    if (isOpening) return;
+    isOpening = true;
+    try {
+      await log.addDraft(draft);
+      go('draft', draft.id);
+    } catch (error) {
+      console.error(error);
+      say('This was not saved. Check the space on this computer and try again.', 'bad');
+    } finally {
+      setTimeout(() => (isOpening = false), 500);
+    }
   };
   return {
     open,

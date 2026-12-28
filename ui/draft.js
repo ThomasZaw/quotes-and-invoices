@@ -191,9 +191,10 @@ export function useDraftPaper(draft) {
         before: order.total,
         after: order.total + priced.total,
       }),
+      before: order.total,
       isDraft: true,
     };
-  }, [draft, book.settings, book.clients[draft?.client]]);
+  }, [draft, book.seen.size, book]);
 }
 
 export function costOf(draft) {
