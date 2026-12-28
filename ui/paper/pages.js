@@ -46,7 +46,9 @@ export function Pages({ paper, logo, edit, tick }) {
   }, [paper, fonts, design, isVisible, full]);
 
   useLayoutEffect(() => {
-    const watch = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    const watch = new ResizeObserver(([entry]) =>
+      requestAnimationFrame(() => setWidth(entry.contentRect.width)),
+    );
     watch.observe(outside.current);
     return () => watch.disconnect();
   }, []);
