@@ -12,15 +12,25 @@ import {
   today,
   untilMidnight,
 } from '../engine/dates.js';
-import { newDraft, readDraft, repeatOf } from '../engine/drafts.js';
+import {
+  copyOf,
+  draftTotal,
+  moveTo,
+  newDraft,
+  nextVersion,
+  readDraft,
+  repeatOf,
+  takeOut,
+} from '../engine/drafts.js';
 import { changesOf, OVERTAKEN, problemOf, type } from '../engine/edits.js';
 import { NEW_WORK, OLD_FORM, openOffice } from '../engine/log.js';
 import { sum } from '../engine/money.js';
 import { paginate, shorter } from '../engine/pages.js';
-import { invoicePaper, receiptPaper, statementPaper } from '../engine/paper.js';
+import { changePaper, invoicePaper, receiptPaper, statementPaper } from '../engine/paper.js';
 import { readNumber } from '../engine/readnumber.js';
-import { reminderText, toneFor } from '../engine/remind.js';
-import { expected, profit, statement } from '../engine/reports.js';
+import { factsOf, reminderText, toneFor } from '../engine/remind.js';
+import { replay } from '../engine/replay.js';
+import { ageing, expected, profit, statement, wonAndLost } from '../engine/reports.js';
 import * as rules from '../engine/rules/index.js';
 import {
   checkBook,
@@ -29,6 +39,7 @@ import {
   lastMoney,
   latest,
   openInvoices,
+  orderStatus,
   owedBy,
   reminderFor,
 } from '../engine/state.js';
@@ -683,7 +694,8 @@ test('a number that is not clear is never a zero price', () => {
   refuses(save({}, { rate: null }), /[Tt]ax/);
   const raw = draft('quote', { rate: null, sections: [section(line(null, null))] });
   const read = readDraft(book, raw, DAY);
-  assert.deepEqual([read.rate, read.sections[0].lines[0].price], [null, null]);
+  const [{ price, qty }] = read.sections[0].lines;
+  assert.deepEqual([read.rate, price, qty], [null, null, null]);
 });
 
 test('a long description is refused with words, not cut off', () => {
@@ -713,4 +725,323 @@ test('a reminder from an office with only a name has no empty comma', () => {
   sell(1000, { date: addDays(DAY, -30) });
   const text = reminderText(aboutLate(book, { tone: 'friendly' }));
   assert.ok(text.endsWith('\nTest office') && !text.includes(', \n'), text);
+});
+
+// ---- The last round, 29 December 2026
+
+const backOf = ({ records }, ...drafts) =>
+  fromBackup(toBackup({ records, drafts: drafts.map((draft) => ({ ...draft, at: 1 })) }));
+
+test('a quantity that is not clear stays unclear after loading again and in a backup', () => {
+  const office = smallOffice();
+  const raw = office.draft('invoice', { sections: [section({ ...line(85000), qty: null })] });
+  const read = readDraft(office.book, raw, DAY);
+  assert.equal(read.sections[0].lines[0].qty, null);
+  refuses(() => rules.invoice(office.book, read), /Check the quantity/);
+  assert.equal(draftTotal(office.book, read), 0);
+  assert.equal(backOf(office, raw).drafts.length, 1);
+});
+
+// Changes what the browser keeps, like a damaged disk would.
+async function damage(name, work) {
+  const request = indexedDB.open(name);
+  await new Promise((resolve) => (request.onsuccess = resolve));
+  const read = request.result.transaction(['records']).objectStore('records').getAll();
+  await new Promise((resolve) => (read.onsuccess = resolve));
+  const transaction = request.result.transaction(['records'], 'readwrite');
+  const store = transaction.objectStore('records');
+  store.clear();
+  work(read.result);
+  read.result.forEach((record) => store.add(record));
+  await new Promise((resolve) => (transaction.oncomplete = resolve));
+}
+
+test('a saved invoice with another price than its total does not open', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const { one, id, name } = await twoWindows();
+  await one.run(rules.invoice, one.drafts[0], id, { draft: one.drafts[0] });
+  assert.equal((await openOffice(name)).broken, null);
+  await damage(name, (records) => (records.at(-1).data.sections[0].lines[0].price = 900000));
+  assert.ok((await openOffice(name)).broken);
+});
+
+test('a wrong record from another window does not get into an open office', async () => {
+  const { two, name } = await twoWindows();
+  const wrong = { id: 'bad', at: Date.now(), ...rules.invoice(two.book, two.drafts[0]) };
+  wrong.data.sections[0].lines[0].price = 900000;
+  const request = indexedDB.open(name);
+  await new Promise((resolve) => (request.onsuccess = resolve));
+  const transaction = request.result.transaction(['records'], 'readwrite');
+  transaction.objectStore('records').add(wrong);
+  await new Promise((resolve) => (transaction.oncomplete = resolve));
+  await assert.rejects(two.run(rules.client, { id: 'z', name: 'Zed' }), /does not follow/);
+  assert.equal(two.book.invoices.size, 0);
+});
+
+test('a draft that no screen can calculate is refused in a backup', () => {
+  const office = smallOffice();
+  const wrong = [
+    { off: { kind: 'amount', value: 1.5 } },
+    { off: { kind: 'percent', value: 120 } },
+    { rate: 7.777 },
+    { colour: 'red;display:none' },
+    { sections: [section({ ...line(5), qty: 1.23456 })] },
+  ];
+  for (const more of wrong)
+    assert.throws(
+      () => backOf(office, office.draft('invoice', { sections: [section(line(85000))], ...more })),
+      /damaged/,
+      JSON.stringify(more),
+    );
+  // An unfinished one is fine.
+  for (const more of [{ off: { kind: 'amount', value: null } }, { rate: null }, { date: '' }])
+    assert.ok(backOf(office, office.draft('invoice', more)));
+  const raw = office.draft('invoice', { off: { kind: 'amount', value: 1.5 }, colour: 'red;' });
+  const read = readDraft(office.book, raw, DAY);
+  assert.deepEqual([read.off.value, read.colour], [null, '#111111']);
+});
+
+test('a monthly invoice keeps its client, and old months keep their price', () => {
+  const { book, run, id, from } = monthly();
+  const next = (more) => ({ ...repeatOf(book.repeats[id], book.settings, DAY), ...more });
+  const dearer = () => next({ sections: [section(line(200000))] });
+  refuses(() => run(rules.repeat, next({ client: 'b' })), /is for Alpha/);
+  refuses(() => run(rules.repeat, next({ from: monthOf(DAY) })), /first month stays/);
+  refuses(() => run(rules.repeat, dearer()), /Make or skip/);
+  refuses(() => run(rules.repeat, next({ day: 28 })), /Make or skip/);
+  for (const month of rules.monthsDue(book.repeats[id], DAY))
+    run(rules.skipRepeat, { repeat: id, month, reason: 'x', date: DAY });
+  run(rules.repeat, dearer());
+  assert.equal(book.repeats[id].skipped[from], 'x');
+});
+
+test('two windows can take different lines out of one order', async () => {
+  const { one, two, name } = await twoWindows();
+  const [desk, chair] = [line(100000), line(50000)];
+  const { settings } = one.book;
+  const quote = await one.run(
+    rules.quote,
+    newDraft('quote', settings, DAY, { client: 'a', sections: [section(desk, chair)] }),
+  );
+  const order = await one.run(rules.accept, { quote, version: 1, date: DAY });
+  const draft = newDraft('change', settings, DAY, { order, sections: [] });
+  await one.addDraft(draft);
+  await Promise.all([
+    one.changeDraft(draft.id, (old) => ({ ...old, ...takeOut(desk.id, 1)(old) })),
+    two.changeDraft(draft.id, (old) => ({ ...old, ...takeOut(chair.id, 1)(old) })),
+  ]);
+  const three = await openOffice(name);
+  const stored = three.drafts.find(({ id }) => id === draft.id);
+  assert.equal(draftTotal(three.book, readDraft(three.book, stored, DAY)), -150000);
+});
+
+test('an unclear part of an order is not the same as nothing', () => {
+  const { book, draft, agree } = smallOffice();
+  const desk = line(1000, 5);
+  const order = agree([desk]);
+  const raw = draft('change', { order, sections: [section(line(5))], ...takeOut(desk.id, null)({ takes: [] }) });
+  const read = readDraft(book, raw, DAY);
+  assert.equal(read.takes[0].qty, null);
+  refuses(() => rules.change(book, read), /Check how much/);
+});
+
+test('money and work cannot be older than their paper', () => {
+  const { book, run, draft, agree, bill, sell, pay } = smallOffice();
+  const before = addDays(DAY, -30);
+  const invoice = sell(100000);
+  const shares = [{ invoice, amount: 100000 }];
+  refuses(() => pay(100000, shares, { date: before }), /Older money is credit/);
+  pay(100000, [], { date: before });
+  refuses(() => run(rules.useCredit, { client: 'a', shares, date: before }), /Older money/);
+  run(rules.useCredit, { client: 'a', shares, date: DAY });
+  assert.equal(owedBy(book, 'a'), 0);
+  const order = agree([line(1000)]);
+  refuses(() => bill(order, { kind: 'final', date: before }), /cannot be older/);
+  const extra = { order, date: before, sections: [section(line(5))] };
+  refuses(() => run(rules.change, draft('change', extra)), /cannot be older/);
+});
+
+test('papers from before a new rule still open', () => {
+  const office = smallOffice();
+  const invoice = office.sell(1000);
+  const { records } = office;
+  office.pay(1000, [{ invoice, amount: 1000 }]);
+  const before = addDays(DAY, -30);
+  const paid = structuredClone(records.at(-1));
+  // Yesterday's version let this through: a payment that is older than its invoice.
+  paid.data.date = before;
+  const book = replay([...records.slice(0, -1), withNumber(paid, before)]);
+  assert.equal(book.invoices.get(invoice).paid, 1000);
+  refuses(() => rules.repeat(book, office.draft('repeat', { sections: [section(line(5, 1, { optional: true }))] })), /optional/);
+});
+// A receipt of last year has a number of last year.
+function withNumber(record, date) {
+  const year = date.slice(0, 4);
+  record.number.year = typeof record.number.year === 'number' ? Number(year) : year;
+  record.number.no = record.data.no = record.data.no.replace(/\d{4}/, year);
+  return record;
+}
+
+test('the final invoice says how much tax is in this one', () => {
+  const { book, agree, bill } = smallOffice({ rate: 5 });
+  const order = agree([line(1000000)]);
+  bill(order, { kind: 'deposit', percent: 50 });
+  const record = book.invoices.get(bill(order, { kind: 'final' }));
+  const paper = invoicePaper(record);
+  assert.deepEqual(paper.asides, [
+    ['This invoice without tax', 500000],
+    ['Commercial tax 5% in this invoice', 25000],
+  ]);
+  assert.ok(paper.totals.some(([label, tax]) => /whole order/.test(label) && tax === 50000));
+});
+
+test('a change order after a credit note adds up row by row', () => {
+  const { book, agree, bill, run, draft } = smallOffice();
+  const desk = line(100000);
+  const order = agree([desk]);
+  const invoice = bill(order, { kind: 'deposit', amount: 20000 });
+  run(rules.creditNote, { invoice, amount: 20000, reason: 'x', meaning: 'cheaper', date: DAY });
+  const takes = [{ line: desk.id, qty: 1 }];
+  const id = run(rules.change, draft('change', { order, takes, sections: [] }));
+  const paper = changePaper(book.changes.get(id));
+  const [before, change] = paper.totals.map(([, amount]) => amount);
+  assert.equal(sum(paper.body, (row) => row.amount), change);
+  assert.equal(before + change, paper.grand[1]);
+  assert.equal(orderStatus(book.orders.get(order)), 'cancelled');
+});
+
+test('credit is not expected a second time', () => {
+  const { book, sell, pay } = smallOffice();
+  sell(100000);
+  sell(50000, { date: addDays(DAY, -60) });
+  pay(120000);
+  const plan = expected(book, DAY);
+  assert.deepEqual([plan.late, sum(plan.weeks, (w) => w.open), plan.held], [0, 30000, 120000]);
+  assert.equal(ageing(book, DAY).total, 150000);
+});
+
+test('an old question cannot skip or stop a monthly invoice that changed', () => {
+  const { book, run, id, from } = monthly();
+  run(rules.repeat, { ...repeatOf(book.repeats[id], book.settings, DAY), title: 'New title' });
+  const old = { repeat: id, after: 1, month: from, reason: 'x', date: DAY };
+  for (const rule of [rules.skipRepeat, rules.stopRepeat, rules.issueRepeat])
+    refuses(() => run(rule, old), /another window/);
+  run(rules.stopRepeat, { ...old, after: 2, date: `${from}-15` });
+  refuses(() => run(rules.skipRepeat, { ...old, after: 2, month: addMonths(from, 1) }), /stopped/);
+});
+
+test('a draft that changed after the question is not deleted', async () => {
+  const { one, two, id } = await twoWindows();
+  const [{ at }] = one.drafts;
+  await two.changeDraft(id, (draft) => ({ ...draft, title: 'More work' }));
+  await assert.rejects(one.dropDraft(id, at), /changed in another window/);
+  assert.equal(one.drafts[0].title, 'More work');
+  await one.dropDraft(id, one.drafts[0].at);
+  assert.equal(one.drafts.length, 0);
+});
+
+test('a copy keeps the days to pay, and a copy for another client has no client', () => {
+  const { book, sell, draft, run } = smallOffice();
+  const invoice = book.invoices.get(sell(1000, { terms: 30 }));
+  const copy = copyOf(invoice, 'invoice', book.settings, DAY);
+  assert.deepEqual([copy.terms, copy.client], [30, 'a']);
+  const quote = book.quotes.get(run(rules.quote, draft('quote', { sections: [section(line(5))] })));
+  assert.equal(copyOf(latest(quote), 'quote', book.settings, DAY).client, null);
+});
+
+test('a lost quotation stays in its month after a new offer', () => {
+  const { book, run, draft } = smallOffice();
+  const [first, answer] = [addDays(DAY, -50), addDays(DAY, -40)];
+  const offer = { date: first, until: DAY, sections: [section(line(45000))] };
+  const quote = run(rules.quote, draft('quote', offer));
+  run(rules.decline, { quote, version: 1, reason: 'Too expensive', date: answer });
+  run(rules.quote, nextVersion(book.quotes.get(quote), book.settings, DAY));
+  const { lost, waiting, reasons } = wonAndLost(book, first, answer, DAY);
+  assert.deepEqual([lost.count, lost.amount, waiting.count], [1, 45000, 1]);
+  assert.equal(reasons[0].reason, 'Too expensive');
+});
+
+test('a new version keeps the client and is not older', () => {
+  const { book, run, draft } = smallOffice();
+  const date = addDays(DAY, 5);
+  const quote = run(rules.quote, draft('quote', { date, until: date, sections: [section(line(5))] }));
+  const next = nextVersion(book.quotes.get(quote), book.settings, DAY);
+  assert.equal(next.date, date);
+  refuses(() => run(rules.quote, { ...next, date: DAY }), /cannot be older/);
+  refuses(() => run(rules.quote, { ...next, client: 'b' }), /is for Alpha/);
+  refuses(() => run(rules.decline, { quote, version: 1, reason: 'x', date: DAY }), /cannot say no/);
+});
+
+test('the next monthly paper is the oldest one that waits', () => {
+  const plan = { from: '2026-12', day: 25, done: {}, skipped: {} };
+  assert.equal(rules.nextMonth(plan, '2027-01-01'), '2026-12');
+  assert.equal(rules.nextMonth({ ...plan, done: { '2026-12': 'x' } }, '2027-01-01'), '2027-01');
+  assert.equal(rules.nextMonth({ ...plan, from: '2027-03' }, '2027-01-01'), '2027-03');
+});
+
+test('invoice 999 is paid before invoice 1000', () => {
+  const { book, run, sell } = smallOffice();
+  run(rules.skipNumbers, { series: 'invoice', next: 999, reason: 'x', date: DAY });
+  const [first, second] = [sell(5), sell(5)];
+  assert.deepEqual(openInvoices(book, 'a').map(({ id }) => id), [first, second]);
+});
+
+test('a record from tomorrow is refused', () => {
+  const office = smallOffice();
+  office.sell(1000);
+  const records = structuredClone(office.records);
+  records.at(-1).at -= 24 * 60 * 60 * 1000;
+  assert.throws(() => replay(records), /future|follow/);
+});
+
+test('credit without an invoice is still in the report', () => {
+  const { book, pay } = smallOffice();
+  pay(500000);
+  assert.deepEqual(ageing(book, DAY).credits, [{ client: 'a', amount: 500000 }]);
+});
+
+test('own words in a reminder are old when the day or the money changes', () => {
+  const { book, sell } = smallOffice();
+  sell(100000, { date: addDays(DAY, -30) });
+  sell(200000);
+  const facts = (today) => factsOf({ invoices: openInvoices(book, 'a'), today, credit: 0 });
+  assert.equal(facts(DAY), facts(DAY));
+  assert.notEqual(facts(DAY), facts(addDays(DAY, 8)));
+});
+
+test('a cleared date is not the old date', () => {
+  const { book, draft } = smallOffice();
+  const raw = { ...draft('quote', { sections: [section(line(5))] }), ...moveTo('')({}) };
+  const read = readDraft(book, raw, DAY);
+  assert.equal(read.date, '');
+  refuses(() => rules.quote(book, read), /Check the date/);
+  const plan = readDraft(book, draft('repeat', { from: '', sections: [section(line(5))] }), DAY);
+  refuses(() => rules.repeat(book, plan), /first month/);
+  const moved = moveTo('2026-12-10')({ date: '2026-12-01', until: '2026-12-05' });
+  assert.deepEqual(moved, { date: '2026-12-10', until: '2026-12-14' });
+});
+
+test('a first row that is too tall starts on the second page', () => {
+  const room = { first: 300, next: 500, head: 20 };
+  const row = (height, glue) => ({ height, row: true, glue });
+  assert.deepEqual(paginate([row(370, true), { height: 100 }], room), [[], [0, 1]]);
+  assert.deepEqual(paginate([row(400, true), { height: 100 }], room), [[], [0], [1]]);
+  // Nothing can hold this one. It is there once, and the program does not go on forever.
+  assert.deepEqual(paginate([row(900)], room), [[0]]);
+});
+
+test('an old backup without a sum says that it was not checked fully', () => {
+  const office = smallOffice();
+  const text = toBackup({ records: office.records, drafts: [] });
+  assert.equal(fromBackup(text).isChecked, true);
+  const { sum: _, ...old } = JSON.parse(text);
+  assert.equal(fromBackup(JSON.stringify(old)).isChecked, false);
+});
+
+test('a description that is too long is refused, and a monthly invoice has no options', () => {
+  const { run, draft } = smallOffice();
+  const save = (rule, kind, more) => () =>
+    run(rule, draft(kind, { sections: [section(line(5, 1, more))] }));
+  refuses(save(rules.quote, 'quote', { detail: 'a'.repeat(901) }), /900 letters/);
+  refuses(save(rules.repeat, 'repeat', { optional: true }), /optional/);
 });

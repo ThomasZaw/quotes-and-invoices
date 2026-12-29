@@ -9,11 +9,11 @@ import { Suggest } from './suggest.js';
 // An A4 page is too small to write on with a thumb. On a phone the same draft is a list,
 // and the paper is one tap away.
 export function PhoneForm(tools) {
-  const { draft, change, lines, active, add, pickClient, throwAway, paper } = tools;
+  const { draft, change, lines, active, add, pickClient, paper } = tools;
   const { book } = useOffice();
   const client = book.clients[draft.client];
   return html`<div class="phone-form">
-    <button class="who-for" onClick=${pickClient} disabled=${draft.kind === 'change'}>
+    <button class="who-for" onClick=${pickClient} disabled=${!pickClient}>
       <small>For</small><b>${client?.name ?? 'Choose a client'}</b><${Icon} name="next" /></button>
     <${Text} label="Title" value=${draft.title} onInput=${(title) => change({ title })} maxlength="120"
       placeholder="What is this for?" />
@@ -42,8 +42,9 @@ export function PhoneForm(tools) {
     <${Text} label=${draft.kind === 'quote' ? 'Terms' : 'Note under the total'} value=${draft.notes}
       onInput=${(notes) => change({ notes })} lines="4" maxlength="3000" />
     <${LookFields} draft=${draft} change=${change} />
-    <${Ending} draft=${draft} throwAway=${throwAway} paper=${paper} />
-  </div>`;
+    <${Ending} ...${tools} />
+  </div>
+  <p class="print-note">Open the paper first, then print. This page shows your own costs.</p>`;
 }
 
 function PhoneLine(tools) {
@@ -53,7 +54,7 @@ function PhoneLine(tools) {
     return html`<button class=${cx('phone-line', line.optional && 'option')}
       onClick=${() => setActive(line.id)}>
       <span><b>${line.text || 'New line'}</b>
-        <small>${line.qty} ${line.unit} x ${line.price === null ? 'not clear' : format(line.price)}${line.optional ? ', option' : ''}</small></span>
+        <small>${line.qty ?? 'not clear'} ${line.unit} x ${line.price === null ? 'not clear' : format(line.price)}${line.optional ? ', option' : ''}</small></span>
       <${Ks} of=${lineAmount(line)} /></button>`;
   }
   return html`<div class="phone-line open">

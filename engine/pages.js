@@ -17,12 +17,16 @@ export function paginate(blocks, { first, next, head }) {
     pages.at(-1).push(index);
   };
 
+  // The first page has less room, so something big can also leave it empty and start on the second.
+  const makeRoom = (needs) => {
+    if (needs > left && (pages.at(-1).length || needs <= next)) openPage();
+  };
+
   for (const group of groups(blocks)) {
-    const needs = heightOf(group, blocks, headFor(blocks[group[0]]), head);
-    if (needs > left && pages.at(-1).length) openPage();
+    makeRoom(heightOf(group, blocks, headFor(blocks[group[0]]), head));
     for (const index of group) {
       // Only a group taller than a whole page is ever split.
-      if (headFor(blocks[index]) + blocks[index].height > left && pages.at(-1).length) openPage();
+      makeRoom(headFor(blocks[index]) + blocks[index].height);
       put(index);
     }
   }

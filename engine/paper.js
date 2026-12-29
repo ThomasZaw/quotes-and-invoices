@@ -18,6 +18,7 @@ const frame = (record, more) => ({
   no: '',
   facts: [],
   totals: [],
+  asides: [],
   notes: [],
   sign: null,
   ...ITEMS,
@@ -87,7 +88,7 @@ export function quotePaper(record, ticked = []) {
     body: itemRows(priced.sections, ticked),
     totals: moneyLines(record, priced),
     grand: ['Total', priced.total],
-    aside: options.length > ticked.length ? ['With every option', all.total] : null,
+    asides: options.length > ticked.length ? [['With every option', all.total]] : [],
     words: inWords(priced.total),
     notes: notesOf(record),
     sign: [record.from.name, record.to?.name ?? ''],
@@ -106,6 +107,17 @@ export function changePaper(record) {
     price: null,
     amount: -take.total,
   }));
+  // A credit note may have lowered the price of this work before. That part cannot come off twice.
+  const lowered = record.base - priced.base + sum(record.takes, (take) => take.total);
+  const already = {
+    row: 'line',
+    id: 'take-lowered',
+    text: 'Price lowered before',
+    detail: 'A credit note already took this off',
+    qty: null,
+    price: null,
+    amount: lowered,
+  };
   return frame(record, {
     kind: 'change',
     heading: 'Change order',
@@ -114,7 +126,7 @@ export function changePaper(record) {
       ['Date', longDate(record.date)],
       ['Order', record.orderNo],
     ],
-    body: [...itemRows(priced.sections, []), ...takes],
+    body: [...itemRows(priced.sections, []), ...takes, ...(lowered ? [already] : [])],
     totals: [
       ['Agreed before', record.before],
       ['This change', record.base],
@@ -198,12 +210,20 @@ function partOfOrder(record) {
         ...(part.tax
           ? [
               ['Subtotal', part.base],
-              [taxName, part.tax],
+              [less.length ? `${taxName}, whole order` : taxName, part.tax],
             ]
           : []),
         ...(less.length ? [['Agreed total', part.agreed], ...less] : []),
       ],
       grand: ['Total to pay', total],
+      // The tax above is for all the invoices of this order together. The client books only this part.
+      asides:
+        part.tax && less.length
+          ? [
+              ['This invoice without tax', base],
+              [`${taxName} in this invoice`, tax],
+            ]
+          : [],
     };
   }
   const what = part.percent
@@ -227,7 +247,7 @@ function partOfOrder(record) {
         ]
       : [],
     grand: ['Total to pay', total],
-    aside: ['Left to invoice after this', part.left],
+    asides: [['Left to invoice after this', part.left]],
   };
 }
 
@@ -349,8 +369,8 @@ export function statementPaper({ from, to, design, colour, first, last, sheet, g
   );
 }
 
-// A new line is worth 0 until it has a price. The screen shows the same number as the paper.
+// A line is worth 0 until its price and quantity are clear. The screen shows the same number as the paper.
 export const lineAmount = (line) => {
-  const gross = worth(line.price ?? 0, line.qty);
+  const gross = worth(line.price ?? 0, line.qty ?? 0);
   return gross - discountOn(gross, line.off);
 };

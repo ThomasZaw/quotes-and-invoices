@@ -72,7 +72,8 @@ One test does 10,000 random things in an office, then checks that the books stil
 ## Know this before a real company uses it
 
 - The data lives in one browser on one computer. Save a backup every week. Two windows on that computer are fine, two computers need a server.
-- If the saved records are ever damaged, the office does not open with wrong amounts. It offers a download of what is there and takes back a backup.
+- If the saved records are ever damaged, the office does not open. Every record is checked with its own rule at each start. It offers a download of what is there and takes back a backup.
+- A backup has a check sum. It finds a damaged file, but it is no proof that nobody changed the file on purpose.
 - There is no password and no staff rights. Anyone who can open the browser can read and change it.
 - It sends nothing. You print or save the PDF, and you paste the reminder yourself.
 - In the print window, switch off "Headers and footers" if your browser adds the web address.

@@ -13,7 +13,7 @@ import { cx, Icon, isCalm, Main, Pick } from './parts.js';
 import { Pages, printPaper } from './paper/pages.js';
 import { PhoneForm } from './phoneform.js';
 import { Suggest } from './suggest.js';
-import { problemWith, useOffice } from './store.js';
+import { explain, problemWith, useOffice } from './store.js';
 
 const KINDS = {
   quote: ['quotes', 'Make the quotation', 'It is ready. Print it or save it as PDF, then give it to your client'],
@@ -98,12 +98,22 @@ export function Editor({ id }) {
     );
   }
 
-  async function throwAway() {
+  async function throwAway(at) {
     leaving.current = true;
-    await log.dropDraft(draft.id);
+    try {
+      await log.dropDraft(draft.id, at);
+    } catch (error) {
+      leaving.current = false;
+      return say(explain(error), 'bad');
+    }
     say('Draft deleted');
     leave();
   }
+
+  // A new version and a running monthly invoice stay with their client.
+  const owner = (book.quotes.get(draft.quote) ?? book.repeats[draft.repeat])?.client;
+  const isFixed = draft.kind === 'change' || draft.client === owner;
+  const pickClient = isFixed ? null : () => setPicking(true);
 
   const add = (after) => {
     const line = lines.add(after);
@@ -137,8 +147,9 @@ export function Editor({ id }) {
     setActive,
     add,
     focusOn,
-    pickClient: () => setPicking(true),
+    pickClient,
     throwAway,
+    finished,
     fill,
     paper,
   };
@@ -149,7 +160,7 @@ export function Editor({ id }) {
     line: lines.set,
     section: lines.setSection,
     paper: change,
-    pickClient: draft.kind === 'change' ? null : () => setPicking(true),
+    pickClient,
     helper: html`<${Suggest} line=${draft.sections.flatMap((s) => s.lines).find((l) => l.id === active)}
       fill=${fill} />`,
   };

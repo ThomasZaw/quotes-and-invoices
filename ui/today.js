@@ -116,7 +116,7 @@ function jobsOf(office) {
       what: 'Finish your draft',
       about: `${item.name}, ${item.line}`,
       amount: item.amount,
-      note: 'Draft',
+      note: item.note,
       tone: 'pencil',
       open: item.open,
     }));

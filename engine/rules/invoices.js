@@ -1,4 +1,4 @@
-import { addDays, addMonths, dayInMonth, monthName } from '../dates.js';
+import { addDays, addMonths, dayInMonth, longDate, monthName, monthOf, today } from '../dates.js';
 import { entries } from '../ledger.js';
 import { isMoney, partOf, percentOf, pricePaper, sum } from '../money.js';
 import { nextNumber } from '../numbers.js';
@@ -12,6 +12,7 @@ import {
   mustPast,
   mustPercent,
   stop,
+  stopNew,
 } from './check.js';
 import { headOf } from './head.js';
 import { TERMS } from './setup.js';
@@ -42,17 +43,24 @@ function invoiceRecord(book, draft, money, more) {
   };
 }
 
-// An invoice without a quotation, for goods sold on credit.
-export function invoice(book, draft) {
-  mustClient(book, draft.client);
-  const terms = {
+// What a direct and a monthly invoice ask for. Nobody ticks options here, so an optional line
+// would silently be free.
+function workOf(book, draft) {
+  const work = {
     sections: cleanSections(draft.sections),
     off: cleanOff(draft.off),
     rate: mustPercent(draft.rate, 'Tax'),
   };
-  if (terms.sections.some((s) => s.lines.some((line) => line.optional)))
-    stop('An invoice has no optional lines.');
-  return invoiceRecord(book, draft, pricePaper(terms), { kind: 'direct', ...terms });
+  const hasOptions = work.sections.some((s) => s.lines.some((line) => line.optional));
+  stopNew(book, hasOptions, 'An invoice has no optional lines.');
+  return work;
+}
+
+// An invoice without a quotation, for goods sold on credit.
+export function invoice(book, draft) {
+  mustClient(book, draft.client);
+  const work = workOf(book, draft);
+  return invoiceRecord(book, draft, pricePaper(work), { kind: 'direct', ...work });
 }
 
 const NAMES = { deposit: 'Deposit', stage: 'Stage payment', final: 'Final payment' };
@@ -64,7 +72,7 @@ function taxFor(order, amount) {
   return Math.max(0, Math.min(upToHere - order.billedTax, amount));
 }
 
-// A percent or an amount, never both. Even an empty percent field counts as a percent.
+// If both are there the percent wins, even an empty one. So an old amount in a hidden field does nothing.
 export function amountFor(order, { kind, percent, amount }) {
   const left = leftToInvoice(order);
   if (kind === 'final') return left;
@@ -76,6 +84,7 @@ export function amountFor(order, { kind, percent, amount }) {
 export function orderInvoice(book, input) {
   const order = book.orders.get(input.order) ?? stop('This order is gone.');
   if (!NAMES[input.kind]) stop('Choose a deposit, a stage or the final payment.');
+  stopNew(book, mustPast(book, input.date) < order.date, `The client said yes on ${longDate(order.date)}. An invoice cannot be older.`);
   const left = leftToInvoice(order);
   if (!left) stop('Everything that was agreed is already invoiced.');
   const total = amountFor(order, input);
@@ -174,19 +183,42 @@ export function creditNote(book, input) {
   };
 }
 
+const OTHER_PLAN = 'This monthly invoice was changed in another window. Look at it again.';
+
+// A month that waits was agreed with the old client and the old price. So those stay, and a new price
+// waits until the old months are made or skipped.
+function mustStayTrue(book, old, next) {
+  const { name } = book.clients[old.client];
+  stopNew(book, next.client !== old.client, `This one is for ${name}. Start a new one for another client.`);
+  stopNew(book, next.from !== old.from, `The first month stays ${monthName(old.from)}. Skip a month you do not need.`);
+  const [month] = monthsDue(old, today());
+  const isSame = JSON.stringify(askedIn(old)) === JSON.stringify(askedIn(next));
+  stopNew(book, month && !isSame, `Make or skip ${month && monthName(month)} first. It still has the old price.`);
+}
+
+// Everything that decides what a month costs and when it comes. The cost for us is not in it.
+const askedIn = ({ sections, off, rate, day }) => [
+  sections.map(({ title, lines }) => [
+    title,
+    lines.map((l) => [l.text, l.detail, l.qty, l.unit, l.price, l.off]),
+  ]),
+  off,
+  rate,
+  day,
+];
+
 // The same invoice every month.
 export function repeat(book, draft) {
   mustClient(book, draft.client);
   const old = draft.repeat && (book.repeats[draft.repeat] ?? stop('This monthly invoice is gone.'));
   if (old?.stopped) stop('This monthly invoice was stopped. Start a new one.');
-  if (old && old.version !== draft.after)
-    stop('This monthly invoice was changed in another window. Open it again.');
+  if (old && old.version !== draft.after) stop(OTHER_PLAN);
   const { day, from } = draft;
   if (!Number.isInteger(day) || day < 1 || day > 31) stop('Choose a day from 1 to 31.');
   mustDate(`${from}-01`, 'first month');
-  const sections = cleanSections(draft.sections);
-  const terms = { sections, off: cleanOff(draft.off), rate: mustPercent(draft.rate, 'Tax') };
-  if (!pricePaper(terms).total) stop('The total is 0. Write a price first.');
+  const work = workOf(book, draft);
+  if (!pricePaper(work).total) stop('The total is 0. Write a price first.');
+  if (old) mustStayTrue(book, old, { ...draft, ...work });
   const { title, notes, design, colour } = headOf(book, draft);
   return {
     type: 'repeat',
@@ -197,7 +229,7 @@ export function repeat(book, draft) {
       notes,
       design,
       colour,
-      ...terms,
+      ...work,
       terms: mustTerms(draft.terms),
       day,
       from,
@@ -205,10 +237,16 @@ export function repeat(book, draft) {
   };
 }
 
-const mustRepeat = (book, id) => book.repeats[id] ?? stop('This monthly invoice is gone.');
+// after: the version that the person looked at. Saved records do not have it.
+function mustRepeat(book, id, after) {
+  const plan = book.repeats[id] ?? stop('This monthly invoice is gone.');
+  if (after !== undefined && after !== plan.version) stop(OTHER_PLAN);
+  return plan;
+}
+const isAfterStop = (plan, month) => plan.stopped && dayInMonth(month, plan.day) > plan.stopped;
 
-export function stopRepeat(book, { repeat: id, date }) {
-  if (mustRepeat(book, id).stopped) stop('This is already stopped.');
+export function stopRepeat(book, { repeat: id, after, date }) {
+  if (mustRepeat(book, id, after).stopped) stop('This is already stopped.');
   return { type: 'repeatStop', data: { repeat: id, date: mustPast(book, date) } };
 }
 
@@ -220,8 +258,10 @@ function mustBeFree(plan, month, date) {
     stop(`It is too early for ${monthName(month)}.`);
 }
 
-export function skipRepeat(book, { repeat: id, month, reason, date }) {
-  mustBeFree(mustRepeat(book, id), month, date);
+export function skipRepeat(book, { repeat: id, after, month, reason, date }) {
+  const plan = mustRepeat(book, id, after);
+  mustBeFree(plan, month, date);
+  stopNew(book, isAfterStop(plan, month), 'This monthly invoice was stopped.');
   const why = clean(reason, 160) || stop('Write why this month is skipped.');
   return { type: 'repeatSkip', data: { repeat: id, month, reason: why } };
 }
@@ -241,10 +281,9 @@ export function inMonth(plan, month) {
   return { ...plan, title: fill(plan.title), sections };
 }
 
-export function issueRepeat(book, { repeat: id, month, date }) {
-  const plan = mustRepeat(book, id);
-  if (plan.stopped && dayInMonth(month, plan.day) > plan.stopped)
-    stop('This monthly invoice was stopped.');
+export function issueRepeat(book, { repeat: id, after, month, date }) {
+  const plan = mustRepeat(book, id, after);
+  if (isAfterStop(plan, month)) stop('This monthly invoice was stopped.');
   mustBeFree(plan, month, mustPast(book, date));
   const draft = { ...inMonth(plan, month), date };
   const { sections, off, rate } = draft;
@@ -257,7 +296,17 @@ export function monthsDue(plan, date) {
   const months = [];
   const last = plan.stopped && plan.stopped < date ? plan.stopped : date;
   for (let month = plan.from; dayInMonth(month, plan.day) <= last; month = addMonths(month, 1)) {
-    if (!plan.done[month] && !plan.skipped[month]) months.push(month);
+    if (isFree(plan, month)) months.push(month);
   }
   return months;
 }
+
+// The month that a person will make next: the oldest one that waits, or else the one that comes.
+export function nextMonth(plan, date) {
+  const [waiting] = monthsDue(plan, date);
+  if (waiting) return waiting;
+  let month = plan.from > date ? plan.from : monthOf(date);
+  while (!isFree(plan, month)) month = addMonths(month, 1);
+  return month;
+}
+const isFree = (plan, month) => !plan.done[month] && !plan.skipped[month];

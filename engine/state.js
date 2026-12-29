@@ -37,11 +37,11 @@ export const lastMoney = (book, client) => book.clientAccounts[client]?.last ?? 
 export const owedBy = (book, client) => book.clientAccounts[client]?.owed ?? 0;
 
 // The earliest due date first, not the oldest paper: an invoice for 1 day can come before one for 30 days.
-// Two invoices with the same date keep the order of their numbers.
+// Two invoices with the same date stay in the order they were made.
 export const openInvoices = (book, client) =>
   [...book.invoices.values()]
     .filter((invoice) => openOf(invoice) > 0 && (!client || invoice.client === client))
-    .sort((a, b) => a.due.localeCompare(b.due) || a.no.localeCompare(b.no));
+    .sort((a, b) => a.due.localeCompare(b.due));
 
 // The last reminder that named one of these invoices.
 export const reminderFor = (book, invoices) =>
@@ -60,6 +60,7 @@ export function invoiceStatus(invoice, today) {
 }
 
 export function orderStatus(order) {
+  if (order.total === 0) return 'cancelled';
   if (leftToInvoice(order) > 0) return order.billed > 0 ? 'part' : 'new';
   return order.invoices.some((invoice) => openOf(invoice) > 0) ? 'billed' : 'done';
 }
@@ -106,12 +107,13 @@ const byType = {
       });
     }
   },
-  declined: (book, { data }) =>
-    Object.assign(book.quotes.get(data.quote), {
-      status: 'declined',
-      reason: data.reason,
-      closedOn: data.date,
-    }),
+  declined(book, { data }) {
+    const { reason, date } = data;
+    const quote = book.quotes.get(data.quote);
+    Object.assign(quote, { status: 'declined', reason, closedOn: date });
+    // The version keeps its answer. A new offer next month does not make this "no" disappear.
+    latest(quote).lost = { reason, date };
+  },
   accepted(book, { id, at, data }) {
     const quote = book.quotes.get(data.quote);
     Object.assign(quote, {
@@ -221,13 +223,6 @@ export function apply(book, record) {
   byType[record.type](book, record);
   post(book, record);
   book.seen.add(record.id);
-  return book;
-}
-
-export function rebuild(records) {
-  const book = emptyBook();
-  records.forEach((record) => apply(book, record));
-  checkBook(book);
   return book;
 }
 

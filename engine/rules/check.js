@@ -8,6 +8,12 @@ export const stop = (message) => {
   throw new NotAllowed(message);
 };
 
+// A rule that is younger than some saved papers. Those papers must still open, so it only stops new work.
+// "now" is only there while saved records are read again.
+export const stopNew = (book, isWrong, message) => {
+  if (isWrong && !book.now) stop(message);
+};
+
 export const clean = (text, longest = 120) =>
   String(text ?? '')
     .trim()
@@ -43,7 +49,8 @@ function cleanLine(line) {
   if (!isMoney(worth(line.price, line.qty))) stop(`The amount of ${text} is too big.`);
   if (line.cost != null && !isMoney(line.cost)) stop(`Check the cost of ${text}.`);
   // Every line must fit on one page, so a description has a limit. I say it, I never cut it off.
-  const detail = clean(line.detail, 900);
+  const detail = clean(line.detail, Infinity);
+  if (detail.length > 900) stop(`The description of ${text} can have 900 letters at most.`);
   if (detail.split('\n').length > 14) stop(`The description of ${text} can have 14 lines at most.`);
   return {
     id: line.id,

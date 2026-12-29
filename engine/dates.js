@@ -46,7 +46,8 @@ export function mondayOf(date) {
 
 const words = (options) => {
   const formatter = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', ...options });
-  return (date) => formatter.format(toUtc(date.length === 7 ? `${date}-01` : date));
+  // A cleared date on a draft is empty, and the paper shows nothing there.
+  return (date) => date && formatter.format(toUtc(date.length === 7 ? `${date}-01` : date));
 };
 export const longDate = words({ day: 'numeric', month: 'long', year: 'numeric' });
 export const shortDate = words({ day: 'numeric', month: 'short' });

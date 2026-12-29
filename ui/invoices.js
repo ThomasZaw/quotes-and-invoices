@@ -1,5 +1,5 @@
 import { html, useState } from '../vendor/preact-htm.js';
-import { addDays, longDate, monthName, monthOf, shortDate } from '../engine/dates.js';
+import { addDays, dayInMonth, longDate, monthName, shortDate } from '../engine/dates.js';
 import { copyOf, repeatOf } from '../engine/drafts.js';
 import { format, pricePaper } from '../engine/money.js';
 import { creditPaper, invoicePaper } from '../engine/paper.js';
@@ -17,6 +17,7 @@ import {
   Money,
   Pick,
   Rolling,
+  Select,
   Sheet,
   Text,
 } from './parts.js';
@@ -70,7 +71,7 @@ export function Invoices({ id }) {
       key: i.id,
       name: i.to.name,
       line: `${i.no}, ${i.label ?? i.title}`,
-      amount: isOpen(i) ? openOf(i) : i.total,
+      amount: openOf(i) || i.paid || i.total,
       note,
       tone,
       words: `${i.to.name} ${i.no} ${i.title}`,
@@ -102,7 +103,7 @@ export function Invoices({ id }) {
     empty=${!isMonthly && html`<${Empty}
       title=${filter === 'late' ? 'Nobody is late' : 'No invoices here'} />`}>
     ${invoice ? html`<${InvoiceView} key=${invoice.id}
-      invoice=${invoice} />` : isMonthly && plans.length > 0 && html`<${NextOne} plan=${plans.find((plan) => !plan.stopped) ?? plans[0]} />`}
+      invoice=${invoice} />` : isMonthly && plans.length > 0 && html`<${NextOne} plans=${plans} />`}
   <//>`;
 }
 
@@ -116,14 +117,8 @@ function Monthly({ plans }) {
     // The id comes from the month, so two fast taps can only make one invoice.
     const saved = await act(
       rules.issueRepeat,
-      { repeat: plan.id, month, date: today },
+      { repeat: plan.id, after: plan.version, month, date: today },
       `${plan.id}-${month}`,
-      {
-        still: ({ repeats }) =>
-          repeats[plan.id].version === plan.version
-            ? ''
-            : 'This monthly invoice was changed in another window. Look at it again.',
-      },
     );
     if (saved) say(`${book.invoices.get(saved).no} is ready`);
   };
@@ -152,18 +147,30 @@ function Monthly({ plans }) {
   </ul>`;
 }
 
-function NextOne({ plan }) {
+// Shows the paper that somebody will make next. A month that waits is made today, the others on their day.
+function NextOne({ plans }) {
   const { book, today } = useOffice();
   const { settings } = book;
+  const [chosen, setChosen] = useState(null);
+  const plan =
+    plans.find((one) => one.id === chosen) ??
+    plans.find((one) => rules.monthsDue(one, today).length) ??
+    plans[0];
+  const month = rules.nextMonth(plan, today);
+  const day = dayInMonth(month, plan.day);
+  const date = day > today ? day : today;
   const paper = invoicePaper({
-    ...rules.inMonth(plan, monthOf(today)),
+    ...rules.inMonth(plan, month),
     from: settings,
     to: book.clients[plan.client],
     no: '',
-    date: today,
-    due: addDays(today, plan.terms),
+    date,
+    due: addDays(date, plan.terms),
   });
-  return html`<div class="view"><header class="view-top"><h2>The next one looks like this</h2></header>
+  const nameOf = (one) => `${book.clients[one.client].name}, ${one.title.replace('{month}', 'every month')}`;
+  return html`<div class="view"><header class="view-top"><h2>${monthName(month)} looks like this</h2>
+    ${plans.length > 1 && html`<${Select} label="Monthly invoice" value=${plan.id}
+      onChange=${setChosen} options=${plans.map((one) => [one.id, nameOf(one)])} />`}</header>
     <div class="view-paper"><${Pages} paper=${{ ...paper, isDraft: true }}
       logo=${book.logos[settings.logo]} /></div></div>`;
 }
@@ -172,7 +179,7 @@ function SkipSheet({ plan, month, onClose }) {
   const { book, today } = useOffice();
   const { send, busy } = useForm(rules.skipRepeat);
   const [reason, setReason] = useState('');
-  const input = { repeat: plan.id, month, reason, date: today };
+  const input = { repeat: plan.id, after: plan.version, month, reason, date: today };
   const save = async () => (await send(input)) && onClose();
   return html`<${Sheet} title=${`No invoice for ${monthName(month)}?`} onClose=${onClose}>
     <${Text} label="Why?" value=${reason} onInput=${setReason} placeholder="The shop was closed" autofocus />
@@ -204,9 +211,17 @@ function InvoiceView({ invoice }) {
       <${PrintButton} />
     </header>
     <aside class="view-side">
-      <p class="figure"><${Rolling} of=${openAmount || invoice.total} /></p>
+      <p class="figure"><${Rolling} of=${openAmount || invoice.paid || invoice.total} /></p>
       <p class=${tone}>
         ${note}${openAmount > 0 && openAmount < invoice.total ? `, of ${format(invoice.total)} Ks` : ''}</p>
+      ${
+        invoice.credited > 0 &&
+        html`<ul class="plain-list">
+        <li><span>The invoice</span><${Ks} of=${invoice.total} /></li>
+        <li><span>Credit notes</span><${Ks} of=${-invoice.credited} /></li>
+        ${invoice.paid > 0 && html`<li><span>Paid</span><${Ks} of=${-invoice.paid} /></li>`}
+        <li><span>Still open</span><${Ks} of=${openAmount} /></li></ul>`
+      }
       <div class="actions">
         ${openAmount > 0 && html`<button class="main" onClick=${() => setSheet('pay')}>They paid</button>`}
         ${openAmount > 0 && invoice.due < today && html`<button class="second"

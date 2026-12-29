@@ -1,10 +1,10 @@
 import { html, useState } from '../vendor/preact-htm.js';
-import { shortDate } from '../engine/dates.js';
-import { reminderText, TONE_NAMES, toneFor } from '../engine/remind.js';
+import { shortDate, today as dayOf } from '../engine/dates.js';
+import { factsOf, reminderText, TONE_NAMES, toneFor } from '../engine/remind.js';
 import { daysLate } from '../engine/reports.js';
 import * as rules from '../engine/rules/index.js';
 import { format } from '../engine/money.js';
-import { creditOf, lastMoney, openInvoices, reminderFor } from '../engine/state.js';
+import { creditOf, openInvoices, reminderFor } from '../engine/state.js';
 import { Main, Pick, Sheet, Text } from './parts.js';
 import { CreditSheet } from './pay.js';
 import { problemWith, useForm, useOffice } from './store.js';
@@ -28,22 +28,30 @@ export function RemindSheet({ client, onClose }) {
     earlier: reminderFor(book, invoices),
   };
   const input = { client, tone, date: today };
-  // Words that a person changed still have the old amount in them when somebody pays.
-  const isOld = own && own.last !== lastMoney(book, client);
+  // Words that a person changed keep the old amount when somebody pays or a new day makes more late.
+  const facts = factsOf(about);
+  const isOld = own && own.facts !== facts;
   const missing = isOld
-    ? 'The money of this client changed. Choose how it sounds to write the words again.'
+    ? 'The amounts or the day changed. Choose how it sounds to write the words again.'
     : problemWith(rules.remind, book, input);
   const text = own?.text ?? (missing ? '' : reminderText({ tone, ...about }));
   const last = book.reminders.filter((r) => r.client === client).at(-1);
 
   const copy = async () => {
+    // The computer may have slept since this was drawn.
+    if (dayOf() !== today) return say('It is a new day. Look at the words again.', 'bad');
     try {
       await navigator.clipboard.writeText(text);
     } catch {
       document.querySelector('.reminder textarea').select();
       return say('Press copy on your keyboard. The words are selected.', 'bad');
     }
-    if (await send(input)) say('Copied. Paste it into your chat');
+    const still = (newest) =>
+      factsOf({ today, credit: creditOf(newest, client), invoices: openInvoices(newest, client) }) === facts
+        ? ''
+        : 'The money of this client changed just now. Do not send these words, copy them again.';
+    if (!(await send(input, still))) return;
+    say('Copied. Paste it into your chat');
     onClose();
   };
   if (paying) return html`<${CreditSheet} client=${client} onClose=${() => setPaying(false)} />`;
@@ -58,7 +66,7 @@ export function RemindSheet({ client, onClose }) {
       <button class="second" onClick=${() => setPaying(true)}>Use it first</button></div>`}
     ${tone === 'final' && !missing && html`<p>This one says that you stop new work and deliveries. Send it only if you mean it.</p>`}
     <div class="reminder"><${Text} label="Message" value=${text} 
-      onInput=${(words) => setOwn({ text: words, last: lastMoney(book, client) })} lines="14" /></div>
+      onInput=${(words) => setOwn({ text: words, facts })} lines="14" /></div>
     <${Main} missing=${missing} onClick=${copy}>Copy the words<//>
   <//>`;
 }

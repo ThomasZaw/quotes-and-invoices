@@ -28,6 +28,8 @@
 .what { position: relative; }
 .detail { display: block; color: var(--soft-ink); white-space: pre-wrap; font-size: 8.75pt; }
 .less { display: block; font-size: 8pt; color: var(--soft-ink); }
+/* A very big number grows into the gap on its left. One digit on the next line would be another amount. */
+.t-line > span:not(.what, .qty) { justify-self: end; min-width: 100%; white-space: nowrap; }
 .qty > span, .qty .write * { white-space: nowrap; overflow-wrap: normal; }
 .void { position: absolute; left: 50%; top: 78%; translate: -50% -50%; rotate: -9deg; display: grid; justify-items: center; padding: 5mm 9mm; border: 1.2mm solid #b3261e; border-radius: 2mm; background: #ffffffe8; color: #b3261e; font-size: 13pt; text-align: center; }
 .a4 .void strong { font-size: 44pt; line-height: 1.05; font-weight: 700; }
@@ -81,10 +83,17 @@
 .client-pick:focus-visible { box-shadow: 0 0 0 4px #2f6fed; }
 .client-pick .ask { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
 
+/* Better a long page than words that nobody can see. */
+.pages.tall .a4 { height: auto; min-height: 297mm; }
+
 /* The printer gets only the paper. This works for the button and for Ctrl+P, on a page or in a dialog. */
+.print-note { display: none; }
 @media print {
   @page { size: A4; margin: 0; }
   body:has(.paper-place) :not(:has(.paper-place), .paper-place, .paper-place *) { display: none !important; }
+  /* The form on a phone has costs and profit in it, and no paper. So it prints one sentence. */
+  body:has(.print-note):not(:has(.paper-place)) :not(:has(.print-note), .print-note) { display: none !important; }
+  .print-note { display: block; margin: 20mm; font-size: 12pt; }
   body:has(dialog[open] .paper-place) .paper-place:not(dialog .paper-place) { display: none !important; }
   :has(.paper-place) { display: block !important; position: static !important; inset: auto; width: auto !important; max-width: none !important; height: auto !important; max-height: none !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; border: 0 !important; overflow: visible !important; transform: none !important; background: #fff !important; animation: none !important; box-shadow: none !important; }
   .measure, .helper, .wrong { display: none !important; }

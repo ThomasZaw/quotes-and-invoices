@@ -1,7 +1,7 @@
 import { checkEntries } from './ledger.js';
 import { NotAllowed } from './rules/check.js';
-import { tryOut } from './replay.js';
-import { apply, checkBook, emptyBook, lastMoney, rebuild } from './state.js';
+import { addTo, replay, tryOut } from './replay.js';
+import { checkBook, emptyBook, lastMoney } from './state.js';
 
 // Keeps the records in the browser (IndexedDB) and gives the screen an office that is always up to date.
 // Drafts have their own drawer, because a draft may change and a record may not.
@@ -11,6 +11,7 @@ export const OLD_FORM =
 export const NEW_WORK =
   'Somebody worked in another window after you opened this question. Look at it first, then try again.';
 const REPLACED = 'This office was replaced in another window. Load the page again.';
+const OTHER_DRAFT = 'This draft was changed in another window. Look at it again.';
 
 const wait = (request) =>
   new Promise((resolve, reject) => {
@@ -63,8 +64,14 @@ export async function openOffice(name) {
       globalThis.location?.reload();
       throw new NotAllowed(REPLACED);
     }
+    try {
+      addTo(book, records);
+    } catch (error) {
+      // The office was open and then the disk gave something wrong. Loading again shows the way out.
+      if (firstKey !== undefined) globalThis.location?.reload();
+      throw error;
+    }
     firstKey = first;
-    records.forEach((record) => apply(book, record));
     lastKey = Math.max(lastKey, keys.at(-1) ?? 0);
     drafts = pencil;
     tell();
@@ -128,7 +135,7 @@ export async function openOffice(name) {
         await catchUp();
         if (book.seen.size) return false;
         const { records, drafts: pencil } = make();
-        rebuild(records);
+        replay(records);
         await write(records, { pencil });
         await catchUp();
         tabs.postMessage('new');
@@ -151,7 +158,7 @@ export async function openOffice(name) {
         if (book.seen.has(id)) return id;
         if (since && since.last !== lastMoney(book, since.client)) throw new NotAllowed(OLD_FORM);
         if (draft && draft.at !== drafts.find((stored) => stored.id === draft.id)?.at)
-          throw new NotAllowed('This draft was changed in another window. Look at it again.');
+          throw new NotAllowed(OTHER_DRAFT);
         const wrong = still?.(book);
         if (wrong) throw new NotAllowed(wrong);
         const record = { id, at: Date.now(), ...rule(book, input) };
@@ -191,9 +198,12 @@ export async function openOffice(name) {
         tabs.postMessage('new');
         return next;
       }),
-    dropDraft: (id) =>
+    // at: the draft as it was when the question was asked. Words that came later are not thrown away.
+    dropDraft: (id, at) =>
       oneAtATime(async () => {
         await catchUp();
+        const newest = drafts.find((draft) => draft.id === id);
+        if (at && newest && newest.at !== at) throw new NotAllowed(OTHER_DRAFT);
         await write([], { drop: id });
         await catchUp();
         tabs.postMessage('new');
@@ -211,7 +221,7 @@ export async function openOffice(name) {
     // seen: the mark from when the question was asked. New work after that is never thrown away.
     replaceWith: ({ records, drafts: pencil }, seen) =>
       oneAtATime(async () => {
-        rebuild(records);
+        replay(records);
         if (seen && seen !== (await mark())) throw new NotAllowed(NEW_WORK);
         await write(records, { clear: true, pencil });
         book = emptyBook();

@@ -33,7 +33,7 @@ function useReplace(log, say) {
       const content = fromBackup(await picked.text());
       await ask({
         title: 'Bring back this backup?',
-        text: `${picked.name} is from ${content.name}, with ${many(content.records.length, 'record')} up to ${dateOf(content.until)}. It replaces everything that is here now.`,
+        text: `${picked.name} is from ${content.name}, with ${many(content.records.length, 'record')} up to ${dateOf(content.until)}. It replaces everything that is here now.${content.isChecked ? '' : ' This is an old file without a check sum, so a changed word or cost inside cannot be found. Use it only if you know where it comes from.'}`,
         button: 'Replace everything',
         content,
       });

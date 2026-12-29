@@ -32,7 +32,9 @@ export function ageing(book, today) {
     groups: LATE.map((_, i) => sum(list, (row) => row.groups[i])),
     total: sum(list, (row) => row.total),
     late: sum(list, (row) => row.total - row.groups[0]),
-    credit: sum(Object.keys(book.clients), (id) => creditOf(book, id)),
+    credits: Object.keys(book.clients)
+      .map((client) => ({ client, amount: creditOf(book, client) }))
+      .filter((row) => row.amount),
   };
 }
 
@@ -106,14 +108,20 @@ export function wonAndLost(book, from, to, today) {
   const group = (list, value) => ({ list, count: list.length, amount: sum(list, value) });
   const lastTotal = (quote) => latest(quote).total;
   const won = quotes.filter((q) => q.status === 'accepted' && inside(q.closedOn));
-  const lost = quotes.filter((q) => q.status === 'declined' && inside(q.closedOn));
+  // Every "no" counts in its own month, also when the client got a new offer later.
+  const lost = quotes.flatMap((q) =>
+    q.versions
+      .filter((v) => v.lost && inside(v.lost.date))
+      .map((v) => ({ ...v.lost, quote: q.id, version: v.version, no: q.no, name: v.to.name, total: v.total })),
+  );
   const reasons = Object.entries(Object.groupBy(lost, (q) => q.reason))
-    .map(([reason, list]) => ({ reason, ...group(list, lastTotal) }))
+    .map(([reason, list]) => ({ reason, ...group(list, (q) => q.total) }))
     .sort((a, b) => b.amount - a.amount);
-  const days = won.map((q) => daysBetween(q.versions[0].date, q.closedOn));
+  // An older office can have a second version with an earlier date, so it is never less than 0.
+  const days = won.map((q) => Math.max(0, daysBetween(q.versions[0].date, q.closedOn)));
   return {
     won: group(won, (q) => book.orders.get(q.order).first),
-    lost: group(lost, lastTotal),
+    lost: group(lost, (q) => q.total),
     waiting: group(
       quotes.filter((q) => quoteStatus(q, today) === 'sent'),
       lastTotal,
@@ -139,15 +147,22 @@ export function expected(book, today, count = 8) {
   const weekOf = (date) => weeks[Math.floor(daysBetween(monday, date) / 7)];
   let late = 0;
   let later = 0;
+  let held = 0;
+  const credit = new Map(Object.keys(book.clients).map((id) => [id, creditOf(book, id)]));
   for (const invoice of openInvoices(book)) {
-    if (invoice.due < today) late += openOf(invoice);
-    else if (weekOf(invoice.due)) weekOf(invoice.due).open += openOf(invoice);
-    else later += openOf(invoice);
+    // Credit is money that is already here. It pays the earliest invoices, so nobody brings it again.
+    const have = Math.min(credit.get(invoice.client), openOf(invoice));
+    credit.set(invoice.client, credit.get(invoice.client) - have);
+    held += have;
+    const comes = openOf(invoice) - have;
+    if (invoice.due < today) late += comes;
+    else if (weekOf(invoice.due)) weekOf(invoice.due).open += comes;
+    else later += comes;
   }
   for (const { due, amount } of monthlyAhead(book, today, addDays(monday, count * 7))) {
     if (weekOf(due)) weekOf(due).monthly += amount;
   }
-  return { late, weeks, later, notInvoiced: sum([...book.orders.values()], leftToInvoice) };
+  return { late, weeks, later, held, notInvoiced: sum([...book.orders.values()], leftToInvoice) };
 }
 
 function monthlyAhead(book, today, end) {

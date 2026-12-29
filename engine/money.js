@@ -51,9 +51,10 @@ export function discountOn(amount, off) {
 }
 
 const priceLine = (line) => {
-  const gross = worth(line.price ?? 0, line.qty);
+  const qty = line.qty ?? 0;
+  const gross = worth(line.price ?? 0, qty);
   const net = gross - discountOn(gross, line.off);
-  return { ...line, gross, net, costs: line.cost == null ? null : worth(line.cost, line.qty) };
+  return { ...line, gross, net, costs: line.cost == null ? null : worth(line.cost, qty) };
 };
 
 // Works out a whole paper. Optional lines count only when the client ticked them.

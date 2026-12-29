@@ -21,6 +21,8 @@ export function Pages({ paper, logo, edit, tick }) {
   const measure = useRef();
   const outside = useRef();
   const [pages, setPages] = useState(() => [blocks.map((_, i) => i)]);
+  // A row taller than a whole page. The rules refuse it, but a draft can have one while somebody writes.
+  const [isTall, setTall] = useState(false);
   const [width, setWidth] = useState(0);
   const scale = width ? Math.min(1, width / WIDTH) : 1;
   const isVisible = width > 0;
@@ -41,6 +43,7 @@ export function Pages({ paper, logo, edit, tick }) {
     const roomOf = (page) => heightOf(page.querySelector('.p-body')) - 1;
     const [head, ...rows] = [...all.querySelector('.p-body').children].map(heightOf);
     const sized = plain.map((block, i) => ({ height: rows[i], row: block.row, glue: block.glue }));
+    setTall(sized.some((block) => block.height > roomOf(next)));
     const now = paginate(sized, { first: roomOf(first), next: roomOf(next), head });
     if (!same(now, pages)) setPages(now);
   }, [paper, fonts, design, isVisible, full]);
@@ -62,11 +65,11 @@ export function Pages({ paper, logo, edit, tick }) {
   const look = {
     'data-design': paper.design,
     'data-table': paper.table,
-    style: `--c:${paper.colour}`,
+    style: { '--c': paper.colour },
   };
 
   return html`<div class="paper-place" ref=${outside} style=${`--scale:${scale}`}>
-    <div ...${look} class=${cx('pages', edit && 'editing')}>
+    <div ...${look} class=${cx('pages', edit && 'editing', isTall && 'tall')}>
       ${known.map((page, i) =>
         sheet(
           html`

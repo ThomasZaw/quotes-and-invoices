@@ -1,11 +1,10 @@
 import { html, useState } from '../vendor/preact-htm.js';
 import { longDate, shortDate } from '../engine/dates.js';
-import { changeOf } from '../engine/drafts.js';
+import { changeOf, leftOf } from '../engine/drafts.js';
 import { format, isPercent, sum } from '../engine/money.js';
 import { changePaper } from '../engine/paper.js';
 import * as rules from '../engine/rules/index.js';
 import { invoiceStatus, leftToInvoice, openOf, orderStatus } from '../engine/state.js';
-import { leftOf } from './draft.js';
 import { Split } from './list.js';
 import {
   cx,
@@ -30,6 +29,7 @@ const NOTES = {
   part: ['More to invoice', 'warn'],
   billed: ['Waiting for money', ''],
   done: ['Paid', 'good'],
+  cancelled: ['Cancelled', 'quiet'],
 };
 const paidOf = (order) => sum(order.invoices, (i) => i.paid);
 
@@ -38,7 +38,7 @@ export function Orders({ id }) {
   const { book, go } = office;
   const order = book.orders.get(id);
   const all = [...book.orders.values()].reverse();
-  const isDone = (o) => orderStatus(o) === 'done';
+  const isDone = (o) => ['done', 'cancelled'].includes(orderStatus(o));
   const [filter, setFilter] = useState(order && isDone(order) ? 'done' : 'open');
   const groups = { open: all.filter((o) => !isDone(o)), done: all.filter(isDone) };
   const items = groups[filter].map((o) => {
@@ -60,7 +60,7 @@ export function Orders({ id }) {
     items=${[...drafts, ...items]}
     filters=${[
       ['open', 'Open', groups.open.length],
-      ['done', 'Paid', groups.done.length],
+      ['done', 'Closed', groups.done.length],
     ]}
     empty=${html`<${Empty} title="No orders here">
       <p>When a client says yes to a quotation, it becomes an order.</p><//>`}>
@@ -170,9 +170,10 @@ function BillSheet({ order, onClose }) {
   const [by, setBy] = useState('percent');
   const set = (key) => (value) => setForm((old) => ({ ...old, [key]: value }));
   const left = leftToInvoice(order);
-  const { percent, amount, ...rest } = form;
+  const { percent, amount, label, ...rest } = form;
   const input = {
     ...rest,
+    ...(form.kind === 'stage' && { label }),
     ...(by === 'percent' ? { percent } : { amount }),
     order: order.id,
     notes: book.settings.invoiceNote,

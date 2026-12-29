@@ -122,7 +122,7 @@ function PaperChoice({ settings, onPick }) {
   return html`<div class="papers" role="group" aria-label="Paper">${Object.entries(DESIGNS).map(
     ([id, design]) => html`
     <button key=${id} aria-pressed=${settings.design === id} onClick=${() => onPick(id)}>
-      <span class="mini"><${Pages} paper=${{ ...example, design: id }}
+      <span class="mini" aria-hidden="true"><${Pages} paper=${{ ...example, design: id }}
         logo=${book.logos[settings.logo]} /></span>
       <b>${design.name}</b><small>${design.about}</small></button>`,
   )}</div>`;

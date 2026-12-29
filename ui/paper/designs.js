@@ -31,7 +31,7 @@ function Client({ paper, edit, label = 'For' }) {
     ? html`<strong>${paper.to.name}</strong><${Address} who=${paper.to} />`
     : html`<strong class="ask">Choose a client</strong>`;
   return html`<div class="client"><p class="label">${label}</p>
-    ${edit ? html`<button type="button" class="client-pick" onClick=${edit.pickClient}
+    ${edit?.pickClient ? html`<button type="button" class="client-pick" onClick=${edit.pickClient}
       aria-label="Choose the client">${inside}</button>` : inside}</div>`;
 }
 

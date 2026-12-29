@@ -17,13 +17,22 @@ function dice(seed) {
     return state / 4294967296;
   };
   const upTo = (n) => Math.floor(next() * n);
-  return { next, upTo, pick: (list) => list[upTo(list.length)] };
+  // Fisher and Yates: every order is equally likely, and the same in every browser.
+  function shuffle(list) {
+    const mixed = [...list];
+    for (let i = mixed.length - 1; i > 0; i -= 1) {
+      const other = upTo(i + 1);
+      [mixed[i], mixed[other]] = [mixed[other], mixed[i]];
+    }
+    return mixed;
+  }
+  return { next, upTo, shuffle, pick: (list) => list[upTo(list.length)] };
 }
 
 export function buildSample(info, now = new Date()) {
   const today = dayOf(now);
   const { settings } = info;
-  const { next, upTo, pick } = dice(settings.name.length * 7919 + 21);
+  const { next, upTo, shuffle, pick } = dice(settings.name.length * 7919 + 25);
   const book = emptyBook();
   const records = [];
   const agenda = new Map();
@@ -39,11 +48,13 @@ export function buildSample(info, now = new Date()) {
   function run(rule, input) {
     made += 1;
     const id = `sample-${made}`;
-    // Nine in the morning, and one second later for every record. Today's records are a little in the past.
-    const morning = new Date(`${day}T09:00:00`).getTime() + made * 1000;
+    // Nine in the morning in Yangon, and one second later for every record. Today's records are a little
+    // in the past, but never yesterday.
+    const start = Date.parse(`${day}T00:00:00+06:30`);
+    const morning = start + 9 * 60 * 60 * 1000 + made * 1000;
     const record = {
       id,
-      at: Math.min(morning, now.getTime() - 60000 + made),
+      at: Math.min(morning, Math.max(start, now.getTime() - 60000) + made),
       ...rule(book, input),
     };
     records.push(record);
@@ -205,7 +216,7 @@ export function buildSample(info, now = new Date()) {
   }
 
   function sellGoods(client) {
-    const goods = [...info.goods].sort(() => next() - 0.5).slice(0, 4 + upTo(9));
+    const goods = shuffle(info.goods).slice(0, 4 + upTo(9));
     const lines = goods.map(([text, detail, unit, price, cost]) => [
       text,
       detail,

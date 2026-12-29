@@ -1,8 +1,9 @@
+import { longDate } from '../dates.js';
 import { entries } from '../ledger.js';
 import { format, isMoney, sum } from '../money.js';
 import { nextNumber } from '../numbers.js';
 import { creditOf, openInvoices, openOf } from '../state.js';
-import { clean, mustClient, mustPast, stop } from './check.js';
+import { clean, mustClient, mustPast, stop, stopNew } from './check.js';
 import { headOf } from './head.js';
 
 export const WAYS = {
@@ -17,7 +18,8 @@ export const TONES = ['friendly', 'firm', 'final'];
 const mustWay = (way) => (WAYS[way] ? way : stop('Choose how the money moved.'));
 
 // Checks how money is shared over invoices. Nothing can be paid twice or for another client.
-function checkShares(book, client, shares, most) {
+// Money cannot pay a paper that was not written yet. It is credit until then.
+function checkShares(book, client, shares, most, date) {
   const kept = shares.filter((share) => share.amount !== 0);
   if (new Set(kept.map((share) => share.invoice)).size < kept.length)
     stop('The same invoice is there twice.');
@@ -26,6 +28,11 @@ function checkShares(book, client, shares, most) {
     if (invoice?.client !== client) stop('Choose invoices of this client.');
     if (!isMoney(amount)) stop(`Check the amount for ${invoice.no}.`);
     if (amount > openOf(invoice)) stop(`${invoice.no} needs less than that.`);
+    stopNew(
+      book,
+      date < invoice.date,
+      `${invoice.no} is from ${longDate(invoice.date)}. Older money is credit: write 0 there.`,
+    );
   }
   if (sum(kept, (share) => share.amount) > most) stop('You shared more money than there is.');
   return kept.map(({ invoice, amount }) => ({ invoice, amount }));
@@ -46,7 +53,7 @@ export function pay(book, input) {
   mustClient(book, client);
   if (!isMoney(amount) || !amount) stop('Write how much they paid.');
   const date = mustPast(book, input.date);
-  const shares = checkShares(book, client, input.shares, amount);
+  const shares = checkShares(book, client, input.shares, amount, date);
   const used = sum(shares, (share) => share.amount);
   const rest = amount - used;
   if (rest && !input.keepRest)
@@ -85,13 +92,14 @@ function paperLine(book, { invoice: id, amount }) {
 
 export function useCredit(book, { client, shares, date }) {
   mustClient(book, client);
-  const kept = checkShares(book, client, shares, creditOf(book, client));
+  mustPast(book, date);
+  const kept = checkShares(book, client, shares, creditOf(book, client), date);
   const used = sum(kept, (share) => share.amount);
   if (!used) stop('Choose an invoice to pay with the credit.');
   return {
     type: 'use',
     entries: entries(client, { credit: used, owed: -used }),
-    data: { client, date: mustPast(book, date), shares: kept, amount: used },
+    data: { client, date, shares: kept, amount: used },
   };
 }
 

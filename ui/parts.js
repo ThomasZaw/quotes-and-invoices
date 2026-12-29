@@ -103,11 +103,12 @@ function NumberField({ label, hint, value, onInput, decimals, most, showZero, un
 export const Money = (props) => html`<${NumberField} ...${props} />`;
 export const Decimal = (props) => html`<${NumberField} decimals=${2} ...${props} />`;
 
-// Without a last day, the browser lets people type the year 122026.
+// Without a last day, the browser lets people type the year 122026. A cleared field gives an empty date,
+// and the rules refuse it. The old date must not be saved when nobody can see it.
 export function DateField({ label, value, onInput, max, ...rest }) {
   return html`<${Field} label=${label}>
     <input type="date" value=${value} max=${max ?? '2099-12-31'}
-      onInput=${(e) => isDate(e.target.value) && onInput(e.target.value)} ...${rest} />
+      onInput=${(e) => onInput(isDate(e.target.value) ? e.target.value : '')} ...${rest} />
   <//>`;
 }
 

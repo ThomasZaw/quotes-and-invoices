@@ -5,7 +5,7 @@ import { addDays, addMonths, monthOf } from '../engine/dates.js';
 import { sum } from '../engine/money.js';
 import { invoicePaper, quotePaper } from '../engine/paper.js';
 import { ageing, statement } from '../engine/reports.js';
-import { replay } from '../engine/replay.js';
+import { replay, replay as rebuild } from '../engine/replay.js';
 import * as rules from '../engine/rules/index.js';
 import {
   apply,
@@ -16,7 +16,6 @@ import {
   openInvoices,
   openOf,
   owedBy,
-  rebuild,
 } from '../engine/state.js';
 import { buildSample } from '../samples/build.js';
 import { COMPANIES } from '../samples/companies.js';
@@ -59,7 +58,9 @@ function mustBeTrue(book) {
 
 test('the sample offices are correct on every day of a year', () => {
   for (let back = 0; back < 366; back += 1) {
-    const now = new Date(`${addDays(DAY, -back)}T10:00:00`);
+    // The hour is in Yangon, and the first and the last minute of a day are in it too.
+    const hour = ['10:00', '00:01', '23:59'][back % 3];
+    const now = new Date(`${addDays(DAY, -back)}T${hour}:00+06:30`);
     for (const info of Object.values(COMPANIES)) {
       const { records } = buildSample(info, now);
       const book = rebuild(records);

@@ -74,11 +74,7 @@ export function OfficeProvider({ log, company, children }) {
     try {
       return await log.run(rule, input, id, options);
     } catch (error) {
-      if (error instanceof NotAllowed) say(error.message, 'bad');
-      else {
-        console.error(error);
-        say('This was not saved. Check the space on this computer and try again.', 'bad');
-      }
+      say(explain(error), 'bad');
       return null;
     }
   }
@@ -101,6 +97,13 @@ export function OfficeProvider({ log, company, children }) {
       ${message && html`<div class=${`say ${message.kind}`} key=${message.text}>${message.text}</div>`}
     </div>
   <//>`;
+}
+
+// What the person reads when something could not be saved.
+export function explain(error) {
+  if (error instanceof NotAllowed) return error.message;
+  console.error(error);
+  return 'This was not saved. Check the space on this computer and try again.';
 }
 
 // One id for one form. Tapping twice saves once.

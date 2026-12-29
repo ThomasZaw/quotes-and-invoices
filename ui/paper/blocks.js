@@ -16,6 +16,7 @@ function Line({ row, paper, edit, tick }) {
   const live = edit && !String(row.id).startsWith('take-');
   const change = (key) => (value) => edit.line(row.id, { [key]: value });
   const isOff = row.optional && !row.ticked;
+  const name = row.text || `Line ${row.n}`;
   if (paper.table !== 'items') {
     return html`<div class="row t-line" role="row">
       <span class="what" role="cell"><b>${row.text}</b>${row.detail && html`<span
@@ -33,7 +34,7 @@ function Line({ row, paper, edit, tick }) {
       ${
         live
           ? html`<b><${Write} at=${`${row.id}-text`} value=${row.text} onInput=${change('text')}
-            label="Name of the line" hint="What do you sell?" /></b>`
+            label=${`Name of line ${row.n}`} hint="What do you sell?" /></b>`
           : html`<b>${row.text}</b>`
       }
       ${
@@ -41,7 +42,7 @@ function Line({ row, paper, edit, tick }) {
         html`<span class="detail">${
           live
             ? html`<${Write} at=${`${row.id}-detail`} value=${row.detail} onInput=${change('detail')}
-              label="Description" longest="900" lines />`
+              label=${`${name}, description`} longest="900" lines />`
             : row.detail
         }</span>`
       }
@@ -50,8 +51,8 @@ function Line({ row, paper, edit, tick }) {
     <span class="qty" role="cell">${
       live
         ? html`<${WriteNumber} at=${`${row.id}-qty`} value=${row.qty} onInput=${change('qty')}
-          label="Quantity" decimals=${3} most=${1000000} unclear=${null} />
-          <${Write} at=${`${row.id}-unit`} value=${row.unit} onInput=${change('unit')} label="Unit"
+          label=${`${name}, quantity`} decimals=${3} most=${1000000} unclear=${null} />
+          <${Write} at=${`${row.id}-unit`} value=${row.unit} onInput=${change('unit')} label=${`${name}, unit`}
             hint="unit" longest="16" />`
         : row.qty != null &&
           html`<span>${row.qty.toLocaleString('en')}</span> ${row.unit && html`<span>${row.unit}</span>`}`
@@ -59,7 +60,7 @@ function Line({ row, paper, edit, tick }) {
     <span role="cell">${
       live
         ? html`<${WriteNumber} at=${`${row.id}-price`} value=${row.price} onInput=${change('price')}
-          label="Price" unclear=${null} />`
+          label=${`${name}, price`} unclear=${null} />`
         : money(row.price)
     }${row.less && html`<small class="less">${row.less}</small>`}</span>
     <span class="amount" role="cell">${money(row.amount)}</span>
@@ -94,8 +95,8 @@ function Totals({ paper }) {
     <div class="sums">
       ${paper.totals.map(([name, part]) => html`<p><span>${name}</span><span>${format(part)}</span></p>`)}
       <p class="grand"><span>${label}</span><strong>${format(amount)}<small> Ks</small></strong></p>
-      ${paper.aside && html`<p class="aside"><span>${paper.aside[0]}</span>
-        <span>${format(paper.aside[1])}</span></p>`}
+      ${paper.asides.map(([name, part]) => html`<p class="aside"><span>${name}</span>
+        <span>${format(part)}</span></p>`)}
     </div>
     <p class="in-words">${paper.words}</p>
   </div>`;

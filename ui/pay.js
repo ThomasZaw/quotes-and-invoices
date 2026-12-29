@@ -8,6 +8,22 @@ import { cx, DateField, Ks, Main, Money, Pick, Rolling, Sheet, Switch, Text } fr
 import { Pages, printPaper } from './paper/pages.js';
 import { problemWith, useForm, useOffice } from './store.js';
 
+const amountsOf = (shares) => Object.fromEntries(shares.map((s) => [s.invoice, s.amount]));
+
+// Which invoices the money closes, for a payment and for credit. Every amount can be changed.
+function Shares({ invoices, shares, onShare }) {
+  const parts = amountsOf(shares);
+  return html`<ul class="shares">${invoices.map((i) => {
+    const part = parts[i.id] ?? 0;
+    return html`<li key=${i.id} class=${cx(part === i.open && 'closed', part > 0 && 'some')}
+      style=${`--part:${part / i.open}`}>
+      <span><b>${i.no}</b><small>due ${shortDate(i.due)}, ${format(i.open)} open</small></span>
+      <${Money} value=${part} most=${i.open} onInput=${(n) => onShare(i.id, n)}
+        aria-label=${`Amount for ${i.no}`} /></li>`;
+  })}
+  ${!invoices.length && html`<li class="quiet none">Nothing is open.</li>`}</ul>`;
+}
+
 // One payment can close several invoices. It fills the earliest due date first, and every amount can be changed.
 export function PaySheet({ client, invoice, onClose }) {
   const { book, today, say } = useOffice();
@@ -23,12 +39,13 @@ export function PaySheet({ client, invoice, onClose }) {
   if (saved) return html`<${ReceiptSheet} id=${saved} onClose=${onClose} />`;
 
   const order = chosen ? [chosen, ...open.filter((i) => i !== chosen)] : open;
+  // Money that came before an invoice was written cannot pay it. It stays as credit.
+  const written = order.filter((i) => i.date <= form.date);
   const shares = byHand
     ? open
         .map((i) => ({ invoice: i.id, amount: byHand[i.id] ?? 0 }))
         .filter((s) => s.amount)
-    : shareInOrder(amount, order).shares;
-  const shareOf = (id) => shares.find((s) => s.invoice === id)?.amount ?? 0;
+    : shareInOrder(amount, written).shares;
   const rest = amount - sum(shares, (s) => s.amount);
   const input = { client, amount, shares, keepRest, ...form };
   const typeAmount = (n) => {
@@ -37,7 +54,7 @@ export function PaySheet({ client, invoice, onClose }) {
     setKeepRest(false);
   };
   const setShare = (id, n) => {
-    setByHand({ ...Object.fromEntries(shares.map((s) => [s.invoice, s.amount])), [id]: n });
+    setByHand({ ...amountsOf(shares), [id]: n });
     setKeepRest(false);
   };
   const missing = busy ? '' : old || problemWith(rules.pay, book, input);
@@ -59,15 +76,7 @@ export function PaySheet({ client, invoice, onClose }) {
           <${Text} label="Slip number" value=${form.ref} onInput=${set('ref')} maxlength="60" /></div>
       </div>
       <div class="pay-for"><h3>This money closes</h3>
-        <ul class="shares">${order.map((i) => {
-          const part = shareOf(i.id);
-          return html`<li key=${i.id} class=${cx(part === i.open && 'closed', part > 0 && 'some')}
-            style=${`--part:${part / i.open}`}>
-            <span><b>${i.no}</b><small>due ${shortDate(i.due)}, ${format(i.open)} open</small></span>
-            <${Money} value=${part} most=${i.open} onInput=${(n) => setShare(i.id, n)}
-              aria-label=${`Amount for ${i.no}`} /></li>`;
-        })}
-        ${!order.length && html`<li class="quiet none">Nothing is open.</li>`}</ul>
+        <${Shares} invoices=${order} shares=${shares} onShare=${setShare} />
         <p class=${cx('rest', rest < 0 && 'alert')}>
           <span>${rest < 0 ? 'Shared too much' : 'Not for an invoice'}</span>
           <${Rolling} of=${Math.abs(rest)} /></p>
@@ -126,20 +135,27 @@ function UndoSheet({ payment, onClose }) {
 }
 
 // Uses the credit of a client for open invoices, or writes down that the money went back.
+// Nobody can take these two back, so the last step says everything once more.
 export function CreditSheet({ client, onClose }) {
   const { book, today, say } = useOffice();
   const [way, setWay] = useState('use');
+  const [isSure, setSure] = useState(false);
   const use = useForm(rules.useCredit, client);
   const back = useForm(rules.refund, client);
   const credit = creditOf(book, client);
   const [amount, setAmount] = useState(credit);
   const [how, setHow] = useState('bank');
-  const { shares } = shareInOrder(
-    credit,
-    openInvoices(book, client).map((i) => ({ id: i.id, open: openOf(i) })),
-  );
+  const [ref, setRef] = useState('');
+  const [byHand, setByHand] = useState(null);
+  const invoices = openInvoices(book, client).map((i) => ({ ...i, open: openOf(i) }));
+  const shares = byHand
+    ? invoices.map((i) => ({ invoice: i.id, amount: byHand[i.id] ?? 0 })).filter((s) => s.amount)
+    : shareInOrder(credit, invoices).shares;
   const isUse = way === 'use';
-  const input = isUse ? { client, shares, date: today } : { client, amount, way: how, date: today };
+  const input = isUse
+    ? { client, shares, date: today }
+    : { client, amount, way: how, ref, date: today };
+  const used = isUse ? sum(shares, (s) => s.amount) : amount;
   const { send, busy, old } = isUse ? use : back;
   const rule = isUse ? rules.useCredit : rules.refund;
   const save = async () => {
@@ -147,7 +163,21 @@ export function CreditSheet({ client, onClose }) {
     say(isUse ? 'Credit used' : 'Written down');
     onClose();
   };
-  return html`<${Sheet} title="Credit" onClose=${onClose}>
+  const missing = busy ? '' : old || problemWith(rule, book, input);
+  const { name } = book.clients[client];
+  if (isSure)
+    return html`<${Sheet} key="sure" title=${isUse ? 'Use this credit?' : 'Write down this money?'}
+      onClose=${onClose}>
+    <p class="figure"><${Ks} of=${used} /></p>
+    <p>${isUse ? html`From the credit of <b>${name}</b>, for these invoices:` : html`You gave it back to <b>${name}</b> with ${rules.WAYS[how]}${ref && `, slip ${ref}`}.`}</p>
+    ${isUse && html`<ul class="plain-list">${shares.map((s) => html`<li key=${s.invoice}>
+      <span>${book.invoices.get(s.invoice).no}</span><${Ks} of=${s.amount} /></li>`)}</ul>`}
+    <p><${Ks} of=${credit - used} /> of credit stays. This cannot be taken back later.</p>
+    <${Main} missing=${missing} busy=${busy} onClick=${save}>
+      ${isUse ? 'Yes, use the credit' : 'Yes, I gave it back'}<//>
+    <button class="text" onClick=${() => setSure(false)}>Go back and change it</button>
+  <//>`;
+  return html`<${Sheet} key="form" title=${`Credit of ${name}`} onClose=${onClose}>
     <p class="figure"><${Rolling} of=${credit} /></p>
     <${Pick} label="What to do" value=${way} onPick=${setWay} options=${[
       ['use', 'Pay invoices with it'],
@@ -155,12 +185,13 @@ export function CreditSheet({ client, onClose }) {
     ]} />
     ${
       isUse
-        ? html`<ul class="plain-list">${shares.map((s) => html`<li key=${s.invoice}>
-          <span>${book.invoices.get(s.invoice).no}</span><${Ks} of=${s.amount} /></li>`)}</ul>`
+        ? html`<${Shares} invoices=${invoices} shares=${shares}
+          onShare=${(id, n) => setByHand({ ...amountsOf(shares), [id]: n })} />
+          <p class="rest"><span>Credit that stays</span><${Rolling} of=${credit - used} /></p>`
         : html`<${Money} label="You gave back" value=${amount} onInput=${setAmount} />
-        <${Pick} label="How" value=${how} onPick=${setHow} options=${Object.entries(rules.WAYS)} />`
+        <${Pick} label="How" value=${how} onPick=${setHow} options=${Object.entries(rules.WAYS)} />
+        <${Text} label="Slip number" value=${ref} onInput=${setRef} maxlength="60" />`
     }
-    <${Main} missing=${busy ? '' : old || problemWith(rule, book, input)} busy=${busy}
-      onClick=${save}>${isUse ? 'Use the credit' : 'Save'}<//>
+    <${Main} missing=${missing} onClick=${() => setSure(true)}>Look at it once more<//>
   <//>`;
 }

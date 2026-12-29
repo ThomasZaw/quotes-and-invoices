@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from '../vendor/preact-htm.js';
 import { autosave, edited } from '../engine/autosave.js';
-import { newLine, newSection, readDraft } from '../engine/drafts.js';
+import { draftChange, newLine, newSection, readDraft } from '../engine/drafts.js';
 import { pricePaper } from '../engine/money.js';
 import { changePaper, invoicePaper, quotePaper } from '../engine/paper.js';
 import * as rules from '../engine/rules/index.js';
 import { addDays } from '../engine/dates.js';
-import { priceChange } from '../engine/rules/quotes.js';
 import { useOffice } from './store.js';
 
 // The draft on the screen. Every change is saved at once, on top of the newest draft in the drawer.
@@ -79,8 +78,9 @@ export function linesOf(change) {
     add(after) {
       const line = newLine();
       if (!after) {
+        const first = { ...newSection(), lines: [] };
         each((sections) => {
-          const all = sections.length ? sections : [{ ...newSection(), lines: [] }];
+          const all = sections.length ? sections : [first];
           return all.map((s, i) =>
             i === all.length - 1 ? { ...s, lines: [...s.lines, line] } : s,
           );
@@ -101,15 +101,11 @@ export function linesOf(change) {
     dropSection: (id) =>
       each((sections) => {
         const at = sections.findIndex((s) => s.id === id);
-        if (at < 0) return sections;
-        const lines = sections[at].lines;
-        const rest = sections.filter((s) => s.id !== id);
-        if (!rest.length) return [{ ...sections[at], title: '', isNew: false }];
-        return rest.map((s, i) =>
-          i === Math.max(0, at - 1)
-            ? { ...s, lines: at ? [...s.lines, ...lines] : [...lines, ...s.lines] }
-            : s,
-        );
+        if (at < 1) return sections;
+        const joined = [...sections[at - 1].lines, ...sections[at].lines];
+        return sections
+          .filter((s) => s.id !== id)
+          .map((s, i) => (i === at - 1 ? { ...s, lines: joined } : s));
       }),
     copy(id) {
       const copy = crypto.randomUUID();
@@ -154,15 +150,6 @@ const RULES = {
 };
 export const ruleOf = (draft) => RULES[draft.kind];
 
-export const leftOf = (line) => Math.round((line.qty - line.taken) * 1000) / 1000;
-
-// Another tab may have taken some of these lines out already.
-const stillThere = (order, takes) =>
-  takes.map((take) => {
-    const line = order.lines.find((l) => l.id === take.line);
-    return { ...take, qty: Math.max(0, Math.min(take.qty, leftOf(line))) };
-  });
-
 // The paper of a draft, built from what is on the screen now. It uses the same functions as a finished paper.
 export function useDraftPaper(draft) {
   const { book } = useOffice();
@@ -175,12 +162,12 @@ export function useDraftPaper(draft) {
       from: settings,
       to: book.clients[draft.client],
       version: draft.quote ? draft.after + 1 : 1,
-      due: addDays(draft.date, Number(draft.terms)),
+      due: draft.date && addDays(draft.date, draft.terms),
     };
     if (draft.kind === 'quote') return { ...quotePaper(record), isDraft: true };
     if (draft.kind !== 'change') return { ...invoicePaper(record), isDraft: true };
     const order = book.orders.get(draft.order);
-    const priced = priceChange(order, { ...draft, takes: stillThere(order, draft.takes) });
+    const priced = draftChange(book, draft);
     return {
       ...changePaper({
         ...record,

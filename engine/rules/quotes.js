@@ -1,4 +1,4 @@
-import { daysBetween } from '../dates.js';
+import { daysBetween, longDate } from '../dates.js';
 import { partOf, pricePaper, sum, taxOn, thousandths } from '../money.js';
 import { nextNumber } from '../numbers.js';
 import { latest, quoteStatus, taxFits } from '../state.js';
@@ -11,6 +11,7 @@ import {
   mustPast,
   mustPercent,
   stop,
+  stopNew,
 } from './check.js';
 import { headOf } from './head.js';
 
@@ -23,6 +24,11 @@ export function quote(book, draft) {
 
   const date = mustDate(draft.date);
   const until = mustDate(draft.until, 'last day');
+  if (old) {
+    const before = latest(old);
+    stopNew(book, draft.client !== before.client, `${old.no} is for ${before.to.name}. Copy it for another client.`);
+    stopNew(book, date < before.date, `Version ${before.version} is from ${longDate(before.date)}. A new one cannot be older.`);
+  }
   if (until < date) stop('The last day is before the date of the paper.');
   if (daysBetween(date, until) > 366) stop('A price can stay open for one year at most.');
   const terms = {
@@ -119,9 +125,11 @@ function keepLines(paper, priced) {
 }
 
 export function decline(book, { quote: id, version, reason, date }) {
-  waiting(book, id, version);
+  const paper = latest(waiting(book, id, version));
   const why = clean(reason, 160) || stop('Choose a reason. It helps you with the next price.');
-  return { type: 'declined', data: { quote: id, reason: why, date: mustPast(book, date) } };
+  mustPast(book, date);
+  stopNew(book, date < paper.date, 'The client cannot say no before the paper was written.');
+  return { type: 'declined', data: { quote: id, reason: why, date } };
 }
 
 // What a change order does to the agreed price. The screen uses this too, so they can never disagree.
@@ -144,7 +152,7 @@ export function priceChange(order, { sections = [], takes = [] }) {
         cost: partOf(line.costs ?? 0, whole, before, qty),
       };
     });
-  // Money given back on an invoice can make the price lower than its lines.
+  // A credit note can make the price lower than its lines. The paper shows that part in a row of its own.
   const base = Math.max(added.base - sum(taken, (t) => t.total), -order.base);
   const tax = taxOn(order.base + base, order.rate) - order.tax;
   return { added, taken, base, tax, total: base + tax };
@@ -159,7 +167,10 @@ export function change(book, draft) {
   });
   if (sections.some((s) => s.lines.some((line) => line.optional)))
     stop('A change order has no optional lines.');
+  const unclear = draft.takes.find((take) => take.qty === null);
+  if (unclear) stop(`Check how much of ${order.lines.find((l) => l.id === unclear.line)?.text} you take out.`);
   const date = mustPast(book, draft.date);
+  stopNew(book, date < order.date, `The client said yes on ${longDate(order.date)}. A change cannot be older.`);
   const priced = priceChange(order, { sections, takes: draft.takes });
   const total = order.total + priced.total;
   if (total < order.billed) stop('You already invoiced more than this. Write a credit note first.');

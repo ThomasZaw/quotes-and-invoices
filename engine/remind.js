@@ -9,6 +9,14 @@ export const toneFor = (days) => (days > 14 ? 'firm' : 'friendly');
 
 const count = (n, one) => `${n} ${n === 1 ? one : `${one}s`}`;
 
+// Everything in the words that can change while somebody writes: the day, what is late and the credit.
+export const factsOf = ({ invoices, today, credit }) =>
+  JSON.stringify([
+    today,
+    credit,
+    invoices.filter((invoice) => invoice.due < today).map((invoice) => [invoice.no, openOf(invoice)]),
+  ]);
+
 // The words to send. Every tone names the papers, the amount and how to pay, so nobody has to ask.
 // credit is money of the client that we hold. earlier is the last reminder about one of these invoices.
 export function reminderText({ tone, client, settings, invoices, today, credit = 0, earlier }) {

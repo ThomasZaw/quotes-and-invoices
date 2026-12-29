@@ -1,6 +1,6 @@
 import { html, useEffect, useState } from '../vendor/preact-htm.js';
 import { daysBetween, longDate, shortDate } from '../engine/dates.js';
-import { copyOf, newDraft, nextVersion, readDraft } from '../engine/drafts.js';
+import { copyOf, draftTotal, newDraft, nextVersion, readDraft } from '../engine/drafts.js';
 import { pricePaper } from '../engine/money.js';
 import { quotePaper } from '../engine/paper.js';
 import * as rules from '../engine/rules/index.js';
@@ -20,7 +20,7 @@ import {
   Text,
 } from './parts.js';
 import { Pages, PrintButton } from './paper/pages.js';
-import { problemWith, useForm, useOffice } from './store.js';
+import { explain, problemWith, useForm, useOffice } from './store.js';
 
 const REASONS = [
   'Too expensive',
@@ -41,8 +41,7 @@ export function useStart() {
       await log.addDraft(draft);
       go('draft', draft.id);
     } catch (error) {
-      console.error(error);
-      say('This was not saved. Check the space on this computer and try again.', 'bad');
+      say(explain(error), 'bad');
     } finally {
       setTimeout(() => (isOpening = false), 500);
     }
@@ -65,8 +64,12 @@ export const draftItems = (office, kinds) =>
         isDraft: true,
         name,
         line: draft.title || 'No title yet',
-        amount: pricePaper(draft).total,
-        note: draft.quote ? `Version ${draft.after + 1}, draft` : 'Draft',
+        amount: draftTotal(office.book, draft),
+        note: draft.quote
+          ? `Version ${draft.after + 1}, draft`
+          : draft.kind === 'change'
+            ? 'Change, draft'
+            : 'Draft',
         tone: 'pencil',
         words: `${name} ${draft.title} draft`,
         open: () => office.go('draft', draft.id),

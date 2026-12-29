@@ -1,5 +1,5 @@
 import { today } from './dates.js';
-import { readDraft } from './drafts.js';
+import { draftTotal, readDraft } from './drafts.js';
 import { replay } from './replay.js';
 
 const APP = 'quotes-and-invoices';
@@ -7,8 +7,9 @@ const APP = 'quotes-and-invoices';
 export const toBackup = ({ records, drafts }) =>
   JSON.stringify({ app: APP, version: 1, sum: sumOf(records, drafts), records, drafts });
 
-// One number for the whole file. The rules find a wrong total, but not another price on a line that
-// the client did not choose. Older files have no sum, so for them only the rules decide.
+// One number for the whole file. The rules find a wrong total, but not another word in a title.
+// The sum finds a damaged file. It is no lock: somebody who wants to cheat can write a new one.
+// Older files have no sum. They still open, but the screen says that they were not checked fully.
 function sumOf(...lists) {
   const text = JSON.stringify(lists);
   let [one, two] = [1, 2];
@@ -24,10 +25,11 @@ const isThing = (value) => value !== null && typeof value === 'object' && !Array
 // The screen turns what it cannot read into 0. In a backup that would be a silent loss.
 const isKept = (read, raw) =>
   raw && typeof raw === 'object'
-    ? Object.keys(raw).every((key) => !(key in read) || isKept(read[key], raw[key]))
+    ? raw.length === read?.length &&
+      Object.keys(raw).every((key) => !(key in read) || isKept(read[key], raw[key]))
     : raw === undefined || read === raw;
 
-// The same draft must come out when I read it the way the screen does.
+// The same draft must come out when I read it the way the screen does, and it must have a price.
 function mustBeDraft(book, draft) {
   const sections = isThing(draft) && Array.isArray(draft.sections) ? draft.sections : [null];
   const isWhole = sections.every(
@@ -40,7 +42,8 @@ function mustBeDraft(book, draft) {
     typeof draft.id !== 'string' ||
     !Number.isSafeInteger(draft.at) ||
     book.seen.has(draft.id) ||
-    !isKept(read, draft)
+    !isKept(read, draft) ||
+    !Number.isSafeInteger(draftTotal(book, read))
   )
     throw new Error('This is not a draft.');
 }
@@ -67,5 +70,6 @@ export function fromBackup(text) {
   } catch (error) {
     throw new Error('This backup is damaged. Nothing was changed.', { cause: error });
   }
-  return { records, drafts, name: book.settings.name, until: records.at(-1).at };
+  const isChecked = sum !== undefined;
+  return { records, drafts, isChecked, name: book.settings.name, until: records.at(-1).at };
 }

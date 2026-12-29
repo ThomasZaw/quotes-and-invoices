@@ -1,10 +1,11 @@
-import { addDays, today } from './dates.js';
+import { today } from './dates.js';
 import * as rules from './rules/index.js';
 import { apply, checkBook, emptyBook } from './state.js';
 
-// Checks a list of records that comes from outside. I do all the work again: every record goes through
-// its own rule, and the rule must give exactly the same record. A changed price, a missing client,
-// a wrong date or a number that was used twice cannot pass, because the rule would write something else.
+// The only door into an office, for the disk, a backup and another window. I do all the work again:
+// every record goes through its own rule, and the rule must give exactly the same record. A changed price,
+// a missing client, a wrong date or a number that was used twice cannot pass, because the rule would
+// write something else.
 
 const orderPart = ({ part, total, ...data }) => ({ ...data, percent: part.percent, amount: total });
 
@@ -13,7 +14,11 @@ function invoiceAgain(book, data) {
     const { id, month } = data.repeat;
     return rules.issueRepeat(book, { repeat: id, month, date: data.date });
   }
-  return data.order ? rules.orderInvoice(book, orderPart(data)) : rules.invoice(book, data);
+  if (!data.order) return rules.invoice(book, data);
+  const again = rules.orderInvoice(book, orderPart(data));
+  // The first version did not name the credit note that lowered a price. Its papers must still open.
+  if (book.now < '2026-12-30' && !data.part.cut) delete again.data.part.cut;
+  return again;
 }
 
 // What the person typed at that time, read back from the record.
@@ -49,8 +54,7 @@ function mustBeSame(book, record) {
   const isNew = typeof id === 'string' && id && !book.seen.has(id);
   if (!isNew || !Number.isSafeInteger(at) || !Object.hasOwn(AGAIN, type))
     throw new Error('This is not a record.');
-  // One day more, because a backup can be opened in another time zone.
-  book.now = addDays(today(new Date(at)), 1);
+  book.now = today(new Date(at));
   if (inText(AGAIN[type](book, data)) !== inText(record))
     throw new Error(`Record ${id} does not follow its rule.`);
 }
@@ -64,13 +68,18 @@ export function tryOut(book, record) {
   checkBook(copy);
 }
 
-export function replay(records) {
-  const book = emptyBook();
+// Adds saved records to an office that is already open.
+export function addTo(book, records) {
   for (const record of records) {
     mustBeSame(book, record);
     apply(book, record);
   }
   delete book.now;
+}
+
+export function replay(records) {
+  const book = emptyBook();
+  addTo(book, records);
   checkBook(book);
   return book;
 }

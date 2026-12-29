@@ -59,11 +59,18 @@ function Owed() {
   const isWide = useWide('(min-width: 761px)');
   const nameOf = (id) => book.clients[id].name;
   const open = (id) => go('clients', id);
-  if (!age.total) return html`<${Empty} title="Nobody owes you anything" />`;
+  const held = html`${age.credits.length > 0 && html`<h3>Credit you hold for clients</h3>
+    <ul class="list">${age.credits.map(
+      (row) => html`<li key=${row.client}><button class="item" onClick=${() => open(row.client)}>
+      <span class="item-main"><b>${nameOf(row.client)}</b></span>
+      <span class="item-side"><${Ks} of=${row.amount} /></span></button></li>`,
+    )}</ul>`}`;
+  if (!age.total)
+    return html`<section class="report"><${Empty} title="Nobody owes you anything" />${held}</section>`;
   return html`<section class="report">
     <p class="figure"><${Rolling} of=${age.total} /></p>
     <p class="quiet">
-      ${format(age.late)} Ks is late.${age.credit > 0 ? ` You hold ${format(age.credit)} Ks of credit for clients.` : ''}</p>
+      ${format(age.late)} Ks is late.</p>
     ${
       isWide
         ? html`<${AgeTable} ...${age} nameOf=${nameOf} open=${open} />`
@@ -74,7 +81,7 @@ function Owed() {
           <small>${row.oldest ? `${many(row.oldest, 'day')} late` : 'Not late'}</small></span>
         <span class="item-side"><${Ks} of=${row.total} /></span></button></li>`,
       )}</ul>`
-    }
+    }${held}
   </section>`;
 }
 
@@ -89,6 +96,7 @@ function Expected() {
     <${Weeks} plan=${plan} />
     <dl class="facts-row">
       <div><dt>Late, not counted above</dt><dd><${Ks} of=${plan.late} /></dd></div>
+      ${plan.held > 0 && html`<div><dt>Credit you hold, taken off</dt><dd><${Ks} of=${plan.held} /></dd></div>`}
       <div><dt>After these weeks</dt><dd><${Ks} of=${plan.later} /></dd></div>
       <div><dt>Agreed, not invoiced yet</dt><dd><${Ks} of=${plan.notInvoiced} /></dd></div>
     </dl>
@@ -117,9 +125,9 @@ function Answers() {
       <ul class="plain-list">${reasons.map((r) => html`<li key=${r.reason}><span>${r.reason}
         <small>${many(r.count, 'time')}</small></span><${Ks} of=${r.amount} /></li>`)}</ul>
       <h3>Lost quotations</h3>
-      <ul class="plain-list">${lost.list.map((q) => html`<li key=${q.id}><span>
-        <button class="link" onClick=${() => go('quotes', q.id)}>${latest(q).to.name}</button>
-        <small>${q.no}, ${longDate(q.closedOn)}</small></span><${Ks} of=${latest(q).total} /></li>`)}</ul>`
+      <ul class="plain-list">${lost.list.map((q) => html`<li key=${`${q.quote}-${q.version}`}><span>
+        <button class="link" onClick=${() => go('quotes', q.quote)}>${q.name}</button>
+        <small>${q.no}, ${longDate(q.date)}</small></span><${Ks} of=${q.total} /></li>`)}</ul>`
     }
   </section>`;
 }

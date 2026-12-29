@@ -27,7 +27,9 @@ export function Clients({ id }) {
         ? `${many(oldest, 'day')} late`
         : owedBy(book, c.id)
           ? 'Not late'
-          : 'Nothing open';
+          : creditOf(book, c.id)
+            ? `${format(creditOf(book, c.id))} Ks credit`
+            : 'Nothing open';
       return {
         key: c.id,
         name: c.name,
