@@ -53,6 +53,11 @@ export function PaySheet({ client, invoice, onClose }) {
     setByHand(null);
     setKeepRest(false);
   };
+  // Another day can close other invoices, so the question about the credit comes again.
+  const setDate = (date) => {
+    set('date')(date);
+    setKeepRest(false);
+  };
   const setShare = (id, n) => {
     setByHand({ ...amountsOf(shares), [id]: n });
     setKeepRest(false);
@@ -72,7 +77,7 @@ export function PaySheet({ client, invoice, onClose }) {
         <div class="field"><span>How</span>
           <${Pick} label="How they paid" value=${form.way} onPick=${set('way')}
           options=${Object.entries(rules.WAYS)} /></div>
-        <div class="two"><${DateField} label="On" value=${form.date} max=${today} onInput=${set('date')} />
+        <div class="two"><${DateField} label="On" value=${form.date} max=${today} onInput=${setDate} />
           <${Text} label="Slip number" value=${form.ref} onInput=${set('ref')} maxlength="60" /></div>
       </div>
       <div class="pay-for"><h3>This money closes</h3>

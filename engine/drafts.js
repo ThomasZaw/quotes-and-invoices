@@ -99,10 +99,15 @@ export const takeOut =
     takes: [...takes.filter((take) => take.line !== line), ...(qty === 0 ? [] : [{ line, qty }])],
   });
 // A new date moves the last day too, so the price stays open for the same number of days.
-export const moveTo = (date) => (draft) =>
-  [date, draft.date, draft.until].every(isDate)
-    ? { date, until: addDays(date, Math.max(0, daysBetween(draft.date, draft.until))) }
-    : { date };
+// A date field is empty for a moment while somebody types, so the draft remembers that number.
+export const moveTo = (date) => (draft) => {
+  const isWhole = isDate(draft.date) && isDate(draft.until);
+  const days = isWhole ? Math.max(0, daysBetween(draft.date, draft.until)) : draft.days;
+  if (!date) return { date, days };
+  return isDate(draft.until) && days !== undefined ? { date, until: addDays(date, days) } : { date };
+};
+// A last day that somebody chose is the last day, whatever the number was before.
+export const lastDay = (until) => ({ until, days: undefined });
 
 export const leftOf = (line) => Math.round((line.qty - line.taken) * 1000) / 1000;
 
@@ -166,6 +171,7 @@ export function readDraft(book, raw, today) {
     notes: text(raw.notes),
     date: dateFrom(raw.date, today),
     until: dateFrom(raw.until, base.until),
+    days: Number.isInteger(raw.days) && raw.days >= 0 && raw.days <= 99999 ? raw.days : undefined,
     off: offFrom(raw.off),
     rate: percent(raw.rate),
     design: DESIGNS.includes(raw.design) ? raw.design : base.design,

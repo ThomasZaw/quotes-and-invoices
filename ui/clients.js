@@ -139,7 +139,8 @@ function ClientView({ client }) {
 function StatementSheet({ client, groups, onClose }) {
   const { book, today } = useOffice();
   const [months, setMonths] = useState(3);
-  const [own, setOwn] = useState('');
+  // null: nobody typed a date. While somebody types, it can be empty, and the field must stay empty.
+  const [own, setOwn] = useState(null);
   const first = own || startOf(today, months);
   const sheet = statement(book, client.id, first, today);
   const { settings } = book;
@@ -156,14 +157,14 @@ function StatementSheet({ client, groups, onClose }) {
   });
   return html`<${PaperSheet} title="Statement" paper=${paper} logo=${book.logos[settings.logo]}
     onClose=${onClose}>
-    <${Pick} small label="From" value=${own ? null : months} onPick=${(next) => {
+    <${Pick} small label="From" value=${own === null ? months : null} onPick=${(next) => {
       setMonths(next);
-      setOwn('');
+      setOwn(null);
     }} options=${[
       [1, 'This month'],
       [3, '3 months'],
       [12, 'A year'],
     ]} />
-    <${DateField} label="From" value=${first} max=${today} onInput=${setOwn} />
+    <${DateField} label="From" value=${own ?? first} max=${today} onInput=${setOwn} />
   <//>`;
 }

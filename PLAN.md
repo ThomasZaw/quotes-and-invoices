@@ -47,7 +47,7 @@ A new record is tried on a copy of the office first. If it could not be opened a
 - Only a quotation can have a date in the future. The day is the day in Yangon, also on a computer with another time zone.
 - A number that is not clear, like 45.000, is never read as 45 or as 0. The paper waits until it is clear.
 - An invoice and a change order are never older than the yes. Money from before an invoice is credit, and you use it later.
-- Credit pays the earliest invoices in the report of expected money, so nobody counts it twice.
+- Credit pays the open invoices first in the report of expected money, then the monthly ones that come, so nobody counts it twice.
 - A final invoice shows the tax of the whole order and, under the total, the tax of this invoice alone.
 - A running monthly invoice keeps its client and its first month. Its lines, price, tax and day change only when no old month waits.
 - A new version of a quotation keeps the client and is never older than the one before.

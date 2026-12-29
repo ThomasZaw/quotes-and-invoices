@@ -1,7 +1,7 @@
 import { html, useState } from '../vendor/preact-htm.js';
 import { format } from '../engine/money.js';
 import { stopRepeat, TERMS } from '../engine/rules/index.js';
-import { leftOf, moveTo, takeOut } from '../engine/drafts.js';
+import { lastDay, leftOf, moveTo, takeOut } from '../engine/drafts.js';
 import { costOf } from './draft.js';
 import {
   DateField,
@@ -97,7 +97,7 @@ export function WhenFields({ draft, change }) {
     change(moveTo(date))} />`;
   if (draft.kind === 'quote') {
     return html`<div class="two">${date}<${DateField} label="Valid until" value=${draft.until}
-      min=${draft.date} onInput=${(until) => change({ until })} /></div>`;
+      min=${draft.date} onInput=${(until) => change(lastDay(until))} /></div>`;
   }
   if (draft.kind === 'change') return date;
   return html`${date}<div class="field"><span>Days to pay</span>

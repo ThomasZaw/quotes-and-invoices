@@ -15,6 +15,7 @@ import {
 import {
   copyOf,
   draftTotal,
+  lastDay,
   moveTo,
   newDraft,
   nextVersion,
@@ -1044,4 +1045,47 @@ test('a description that is too long is refused, and a monthly invoice has no op
     run(rule, draft(kind, { sections: [section(line(5, 1, more))] }));
   refuses(save(rules.quote, 'quote', { detail: 'a'.repeat(901) }), /900 letters/);
   refuses(save(rules.repeat, 'repeat', { optional: true }), /optional/);
+});
+
+// ---- After a tester tried to break the last round
+
+// Every value that a date field gives while somebody types 01 15 2027 over 29 December 2026.
+const TYPING = ['', '2026-01-29', '2026-01-01', '2026-01-15', '0002-01-15', '0020-01-15', '0202-01-15'];
+
+test('typing a date keeps the number of days a price is open, also after loading again', () => {
+  const { book, draft } = smallOffice();
+  const type = (from, dates) =>
+    dates.reduce((old, date) => readDraft(book, { ...old, ...moveTo(date)(old) }, DAY), from);
+  const start = draft('quote', { date: '2026-12-29', until: '2027-01-12' });
+  const end = type(start, [...TYPING, '2027-01-15']);
+  assert.deepEqual([end.date, end.until], ['2027-01-15', '2027-01-29']);
+  assert.equal(type(start, ['', '', '2027-01-15']).until, '2027-01-29');
+  // A last day that somebody chose while the date was empty stays.
+  const chosen = { ...type(start, ['']), ...lastDay('2027-02-20') };
+  assert.equal(type(chosen, ['2027-01-15']).until, '2027-02-20');
+});
+
+test('credit that is left also pays the monthly invoices that come', () => {
+  const { book, run, draft, pay, sell } = smallOffice();
+  const from = addMonths(monthOf(DAY), 1);
+  const plan = { from, day: 1, sections: [section(line(100000))] };
+  run(rules.repeat, draft('repeat', plan));
+  run(rules.repeat, draft('repeat', { ...plan, client: 'b' }));
+  const coming = () => {
+    const { weeks, held } = expected(book, DAY, 5);
+    return [sum(weeks, (w) => w.monthly), held];
+  };
+  const [before] = coming();
+  pay(100000);
+  assert.deepEqual(coming(), [before - 100000, 100000]);
+  // An open invoice is there now, so the credit pays it first.
+  sell(70000);
+  assert.deepEqual(coming(), [before - 30000, 100000]);
+});
+
+test('a draft with a price that is far too big still comes back from a backup', () => {
+  const office = smallOffice();
+  const raw = office.draft('invoice', { sections: [section(line(9770001002, 950000))] });
+  assert.equal(backOf(office, raw).drafts.length, 1);
+  refuses(() => rules.invoice(office.book, raw), /too big/);
 });

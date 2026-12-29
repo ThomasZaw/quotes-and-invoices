@@ -1,6 +1,6 @@
 // Keeps a copy of the app, so the office can open when the internet is down.
 // The newest file wins when there is internet. The copy is only used when there is not.
-const CACHE = 'zx-papers-4';
+const CACHE = 'zx-papers-5';
 
 // The new copy must be complete before the old one goes away.
 self.addEventListener('install', (event) => event.waitUntil(keepAll()));

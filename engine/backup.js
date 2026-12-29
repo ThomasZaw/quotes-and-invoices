@@ -29,7 +29,8 @@ const isKept = (read, raw) =>
       Object.keys(raw).every((key) => !(key in read) || isKept(read[key], raw[key]))
     : raw === undefined || read === raw;
 
-// The same draft must come out when I read it the way the screen does, and it must have a price.
+// The same draft must come out when I read it the way the screen does, and the screen must
+// be able to calculate it. A price that is far too big is fine here: no rule lets anybody finish it.
 function mustBeDraft(book, draft) {
   const sections = isThing(draft) && Array.isArray(draft.sections) ? draft.sections : [null];
   const isWhole = sections.every(
@@ -43,7 +44,7 @@ function mustBeDraft(book, draft) {
     !Number.isSafeInteger(draft.at) ||
     book.seen.has(draft.id) ||
     !isKept(read, draft) ||
-    !Number.isSafeInteger(draftTotal(book, read))
+    !Number.isFinite(draftTotal(book, read))
   )
     throw new Error('This is not a draft.');
 }

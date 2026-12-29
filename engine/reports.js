@@ -149,18 +149,23 @@ export function expected(book, today, count = 8) {
   let later = 0;
   let held = 0;
   const credit = new Map(Object.keys(book.clients).map((id) => [id, creditOf(book, id)]));
-  for (const invoice of openInvoices(book)) {
-    // Credit is money that is already here. It pays the earliest invoices, so nobody brings it again.
-    const have = Math.min(credit.get(invoice.client), openOf(invoice));
-    credit.set(invoice.client, credit.get(invoice.client) - have);
+  // Credit is money that is already here. It pays the earliest invoices, so nobody brings it again.
+  const afterCredit = (client, amount) => {
+    const have = Math.min(credit.get(client), amount);
+    credit.set(client, credit.get(client) - have);
     held += have;
-    const comes = openOf(invoice) - have;
+    return amount - have;
+  };
+  for (const invoice of openInvoices(book)) {
+    const comes = afterCredit(invoice.client, openOf(invoice));
     if (invoice.due < today) late += comes;
     else if (weekOf(invoice.due)) weekOf(invoice.due).open += comes;
     else later += comes;
   }
-  for (const { due, amount } of monthlyAhead(book, today, addDays(monday, count * 7))) {
-    if (weekOf(due)) weekOf(due).monthly += amount;
+  // What is left of the credit pays the monthly invoices that come, the first ones first.
+  const ahead = monthlyAhead(book, today, addDays(monday, count * 7));
+  for (const { client, due, amount } of ahead.sort((a, b) => a.due.localeCompare(b.due))) {
+    if (weekOf(due)) weekOf(due).monthly += afterCredit(client, amount);
   }
   return { late, weeks, later, held, notInvoiced: sum([...book.orders.values()], leftToInvoice) };
 }
@@ -178,7 +183,7 @@ function monthlyAhead(book, today, end) {
         if (isOpen && day > today && day <= end) days.push(day);
       }
     }
-    return days.map((day) => ({ due: addDays(day, plan.terms), amount }));
+    return days.map((day) => ({ client: plan.client, due: addDays(day, plan.terms), amount }));
   });
 }
 
