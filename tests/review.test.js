@@ -1072,7 +1072,7 @@ test('credit that is left also pays the monthly invoices that come', () => {
   run(rules.repeat, draft('repeat', plan));
   run(rules.repeat, draft('repeat', { ...plan, client: 'b' }));
   const coming = () => {
-    const { weeks, held } = expected(book, DAY, 5);
+    const { weeks, held } = expected(book, DAY, 8);
     return [sum(weeks, (w) => w.monthly), held];
   };
   const [before] = coming();
